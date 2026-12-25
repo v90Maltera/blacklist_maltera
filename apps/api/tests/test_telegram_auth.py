@@ -25,3 +25,24 @@ def test_tampered_init_data_is_rejected():
     raw = make_init_data("test-token", 12345, 1_800_000_000).replace("12345", "54321")
     with pytest.raises(ValueError, match="signature"):
         validate_init_data(raw, "test-token", max_age=300, now=1_800_000_100)
+
+def test_duplicate_init_data_fields_are_rejected():
+    raw = make_init_data("test-token", 12345, 1_800_000_000)
+    with pytest.raises(ValueError, match="Invalid Telegram init data"):
+        validate_init_data(raw + "&user=%7B%22id%22%3A999%7D", "test-token",
+            max_age=300, now=1_800_000_100)
+
+
+def test_oversized_init_data_is_rejected():
+    with pytest.raises(ValueError, match="Invalid Telegram init data"):
+        validate_init_data("x=" + "a" * 16_385, "test-token")
+
+
+def test_non_positive_or_boolean_telegram_user_id_is_rejected():
+    for user_id in (0, -1, True, "12345"):
+        values = {"auth_date": "1800000000", "user": json.dumps({"id": user_id})}
+        check = "\\n".join(f"{key}={value}" for key, value in sorted(values.items()))
+        secret = hmac.new(b"WebAppData", b"test-token", hashlib.sha256).digest()
+        values["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+        with pytest.raises(ValueError, match="Telegram user missing"):
+            validate_init_data(urlencode(values), "test-token", max_age=300, now=1_800_000_100)
