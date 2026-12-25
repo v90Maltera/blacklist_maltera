@@ -41,7 +41,7 @@ def test_oversized_init_data_is_rejected():
 def test_non_positive_or_boolean_telegram_user_id_is_rejected():
     for user_id in (0, -1, True, "12345"):
         values = {"auth_date": "1800000000", "user": json.dumps({"id": user_id})}
-        check = "\\n".join(f"{key}={value}" for key, value in sorted(values.items()))
+        check = "\n".join(f"{key}={value}" for key, value in sorted(values.items()))
         secret = hmac.new(b"WebAppData", b"test-token", hashlib.sha256).digest()
         values["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
         with pytest.raises(ValueError, match="Telegram user missing"):
