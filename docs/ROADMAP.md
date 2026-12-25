@@ -10,7 +10,9 @@
 - [x] Docker Compose and CI baseline
 
 ## Next engineering milestones
-- [ ] Complete moderator workflows in the web UI (evidence upload, decision reasons, appeal review)
+- [x] Moderator workspace: incident queue, private evidence review, approval/rejection and dispute resolution
+- [x] Community-admin incident submission, evidence upload and submitter history
+- [x] Submitter appeal flow and community correction notifications
 - [ ] Add rate limits and anti-abuse controls to report, lookup and appeal endpoints
 - [ ] Add retention schedules, user data export/deletion and community disconnect
 - [ ] Add signed webhook deployment and operational health checks
