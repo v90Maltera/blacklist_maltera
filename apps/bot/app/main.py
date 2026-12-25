@@ -120,7 +120,18 @@ async def main() -> None:
                     sent = await bot.send_message(item["chat_id"], text, disable_web_page_preview=True)
                     await api("POST", f"/internal/alerts/{item['id']}/result", params={"success": True, "message_id": sent.message_id})
                 except Exception as exc:
-                    await api("POST", f"/internal/alerts/{item['id']}/result", params={"success": False, "error": str(exc)[:500]})
+                    result = await api("POST", f"/internal/alerts/{item['id']}/result", params={"success": False, "error": str(exc)[:500]})
+                    if result.get("state") == "failed":
+                        alert_ids = {int(value.strip()) for value in os.getenv("OPS_ALERT_CHAT_IDS", "").split(",") if value.strip().isdigit()}
+                        notice = (f"🚨 BLACKLIST NETWORK: доставка предупреждения окончательно не удалась.\n"
+                                  f"Инцидент: {item.get('reference', 'unknown')}\n"
+                                  f"Сообщество: {item.get('chat_id', 'unknown')}\n"
+                                  f"Ошибка: {str(exc)[:300]}")
+                        for admin_id in alert_ids:
+                            try:
+                                await bot.send_message(admin_id, notice, disable_web_page_preview=True)
+                            except Exception:
+                                log.exception("Could not notify operations contact %s", admin_id)
             except Exception:
                 log.exception("Alert worker failure")
                 await asyncio.sleep(5)
