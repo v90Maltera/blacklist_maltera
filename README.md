@@ -67,12 +67,27 @@ GitHub Actions validates Python API, migration and off-site backup tests, bot co
 - The retention worker runs daily; configure `EVIDENCE_RETENTION_DAYS` (default 365), `OBSERVATION_RETENTION_DAYS` (default 365), `RATE_LIMIT_RETENTION_DAYS` (default 30) and `RETENTION_RUN_INTERVAL_SECONDS`. Old account observations and rate-limit events are purged; incident decisions, delivery history and audit records are retained. Failed object deletions retain their database metadata and are retried on the next run.
 - Verify the live RustFS permissions and encrypted object roundtrip with `docker compose exec -T api python scripts/s3_storage_smoke.py`; this checks put/get/delete using the API's restricted identity.
 - RustFS initialization creates a private evidence bucket and a separate bucket-scoped API identity; the API does not use the RustFS root credentials. Set distinct strong `RUSTFS_ROOT_PASSWORD` and `RUSTFS_APP_PASSWORD` values. The app identity has only bucket list/get/put/delete access.
-- Evidence uploads are scanned by ClamAV and Fernet-encrypted in the API before being written to local or S3 storage. Generate `EVIDENCE_ENCRYPTION_KEY` with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`, set the same key on every API instance, and store a separate secure backup of it: losing the key makes newly encrypted evidence unrecoverable. Legacy objects written before this feature remain readable but are not retroactively encrypted. `S3_SERVER_SIDE_ENCRYPTION` is optional; leave it blank unless your S3 provider supports the selected SSE mode. Run `docker compose exec -T api python scripts/clamav_smoke.py` to test clean-file acceptance and EICAR rejection. These are staging checks, not substitutes for monitoring signature freshness. Submitters can add evidence only while an incident is pending or under review; network moderators can also add it during a dispute. Failed database metadata writes trigger best-effort object cleanup. The API rejects detected malware and fails closed with HTTP 503 when scanning is unavailable. ClamAV is memory-intensive; plan approximately 4 GB of RAM for the host/stack and validate actual peak usage under load.
+- Evidence uploads are scanned by ClamAV and Fernet-encrypted in the API before being written to local or S3 storage. Generate `EVIDENCE_ENCRYPTION_KEY` with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`, set the same key on every API instance, and store a separate secure backup of it: losing the key makes newly encrypted evidence unrecoverable. Legacy objects written before this feature remain readable and can be encrypted later with the key-rotation script. Set optional comma-separated old keys in `EVIDENCE_ENCRYPTION_KEYS` during rotation. `S3_SERVER_SIDE_ENCRYPTION` is optional; leave it blank unless your S3 provider supports the selected SSE mode. Run `docker compose exec -T api python scripts/clamav_smoke.py` to test clean-file acceptance and EICAR rejection. These are staging checks, not substitutes for monitoring signature freshness. Submitters can add evidence only while an incident is pending or under review; network moderators can also add it during a dispute. Failed database metadata writes trigger best-effort object cleanup. The API rejects detected malware and fails closed with HTTP 503 when scanning is unavailable. ClamAV is memory-intensive; plan approximately 4 GB of RAM for the host/stack and validate actual peak usage under load.
 
 
 ## Telegram webhook mode
 
 Polling is the default for local development. For production, set `BOT_MODE=webhook`, configure `WEBHOOK_BASE_URL` to the public HTTPS URL, set a unique `WEBHOOK_SECRET` (A–Z, a–z, 0–9, `_`, `-`), and configure a TLS-terminating reverse proxy to forward `WEBHOOK_PATH` to the bot service on port 8081. Do not expose the webhook over plain HTTP on the public internet. Keep the webhook secret private and rotate it if exposed.
+
+
+### Rotate the evidence encryption key
+
+1. Generate a new Fernet key and back it up securely.
+2. Set `EVIDENCE_ENCRYPTION_KEY` to the new primary key and `EVIDENCE_ENCRYPTION_KEYS` to a comma-separated list of the old key(s) in every API instance.
+3. Restart all API instances with both new and old keys configured. Stop the retention worker while rotating:
+   ```sh
+   docker compose stop retention
+   docker compose exec -T api python scripts/rotate_evidence_key.py
+   ```
+4. The script encrypts legacy plaintext objects and re-encrypts older Fernet objects with the new primary key. It is safe to rerun after interruption; already-current objects are skipped.
+5. Verify evidence downloads, remove old keys from `EVIDENCE_ENCRYPTION_KEYS`, restart API instances, then restart retention.
+
+Keep old keys backed up until the rotation and sample-download checks are complete. Do not remove an old key while any object still depends on it.
 
 
 ### Migrate existing MinIO evidence to RustFS
