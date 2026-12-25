@@ -39,6 +39,16 @@ app.add_middleware(CORSMiddleware, allow_origins=list({"http://localhost:3000", 
     allow_credentials=False, allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-Internal-Secret"])
 
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request.url.path.startswith("/api/v1/") or request.url.path.startswith("/internal/"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
 async def db_session():
     async with SessionLocal() as session:
         yield session
@@ -565,7 +575,8 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
     decisions = []
     if incident_ids:
         rows = (await db.scalars(select(ReviewDecision).where(
-            ReviewDecision.incident_id.in_(incident_ids)
+            ReviewDecision.incident_id.in_(incident_ids),
+            ReviewDecision.moderator_telegram_id == actor.telegram_id
         ).order_by(ReviewDecision.created_at.asc()))).all()
         decisions = [{"incident_reference": next((i.public_ref for i in incidents if i.id == r.incident_id), None),
             "previous_status": r.previous_status.value, "new_status": r.new_status.value,
@@ -585,6 +596,7 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
         "privacy_requests": [{"id": str(x.id), "type": x.request_type, "status": x.status,
             "reason": x.reason, "created_at": x.created_at, "review_note": x.review_note} for x in requests],
         "limitations": ["Evidence file contents are excluded; this export includes no private files.",
+            "Review history includes actions initiated by this account; other reviewers' private notes are excluded.",
             "Telegram ID identifies an account, not a verified real-world identity."]
     }
 
