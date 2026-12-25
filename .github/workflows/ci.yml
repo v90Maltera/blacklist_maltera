@@ -99,6 +99,7 @@ jobs:
           POSTGRES_PASSWORD: ci-postgres-secret
           MINIO_ROOT_PASSWORD: ci-minio-secret-value
           MINIO_APP_PASSWORD: ci-minio-app-secret-value
+          EVIDENCE_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
         run: |
           cp .env.example .env
           docker compose config --quiet
