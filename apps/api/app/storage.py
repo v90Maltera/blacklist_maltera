@@ -83,12 +83,13 @@ def _write_stored(key: str, payload: bytes, content_type: str | None = None) -> 
 
 
 def rotate_evidence_key(key: str) -> bool:
-    """Re-encrypt one object with the primary key; return False if already current or legacy plaintext."""
+    """Encrypt legacy plaintext or re-encrypt an older token with the primary key."""
     if not FERNET_KEYS:
         raise RuntimeError("EVIDENCE_ENCRYPTION_KEY is required for evidence key rotation")
     stored, content_type = _read_stored(key)
     if not stored.startswith(ENCRYPTION_MARKER):
-        return False
+        _write_stored(key, ENCRYPTION_MARKER + FERNET_KEYS[0].encrypt(stored), content_type)
+        return True
     token = stored[len(ENCRYPTION_MARKER):]
     try:
         FERNET_KEYS[0].decrypt(token)
