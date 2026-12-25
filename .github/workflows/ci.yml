@@ -20,7 +20,7 @@ jobs:
         working-directory: apps/api
       - run: PYTHONPATH=. pytest -q
         working-directory: apps/api
-      - run: python -m py_compile ../backup/backup_replicate.py
+      - run: python -m py_compile ../backup/backup_replicate.py ../backup/restore_offsite.py
         working-directory: apps/api
       - run: PYTHONPATH=../backup pytest -q ../backup/tests
         working-directory: apps/api
