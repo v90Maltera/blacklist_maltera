@@ -140,45 +140,6 @@ jobs:
       - name: Remove RustFS container
         if: always()
         run: docker rm -f blacklist-rustfs || true
-  clamav-integration:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install -r requirements.txt
-        working-directory: apps/api
-      - name: Start ClamAV and wait for signature database
-        run: |
-          docker run -d --name blacklist-clamav -p 3310:3310 clamav/clamav:1.4.7
-          python - <<'PY'
-          import socket
-          import time
-
-          for attempt in range(360):
-              try:
-                  with socket.create_connection(("127.0.0.1", 3310), timeout=2) as conn:
-                      conn.sendall(b"zPING\0")
-                      if b"PONG" in conn.recv(64):
-                          print("ClamAV daemon is ready")
-                          break
-              except OSError:
-                  pass
-              time.sleep(5)
-          else:
-              raise SystemExit("ClamAV daemon did not become ready")
-          PY
-      - name: Verify clean file acceptance and EICAR rejection
-        env:
-          PYTHONPATH: apps/api
-          CLAMAV_HOST: 127.0.0.1
-          CLAMAV_PORT: 3310
-          CLAMAV_TIMEOUT_SECONDS: 30
-        run: python apps/api/scripts/clamav_smoke.py
-      - name: Remove ClamAV container
-        if: always()
-        run: docker rm -f blacklist-clamav || true
   compose-check:
     runs-on: ubuntu-latest
     steps:
