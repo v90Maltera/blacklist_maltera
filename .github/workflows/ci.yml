@@ -79,6 +79,7 @@ jobs:
               BACKUP_ONCE=1 BACKUP_DIR=/workspace/.ci-backups sh ops/backup.sh
               backup_file="$(find /workspace/.ci-backups -type f -name "blacklist-*.dump" | head -n 1)"
               test -n "$backup_file"
+              test "$(stat -c "%a" "$backup_file")" = "600"
               if sh ops/restore.sh "$backup_file"; then
                 echo "Restore unexpectedly bypassed the confirmation guard" >&2
                 exit 1
