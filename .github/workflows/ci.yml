@@ -156,7 +156,7 @@ jobs:
           import socket
           import time
 
-          for attempt in range(120):
+          for attempt in range(360):
               try:
                   with socket.create_connection(("127.0.0.1", 3310), timeout=2) as conn:
                       conn.sendall(b"zPING\0")
