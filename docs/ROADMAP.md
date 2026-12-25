@@ -16,7 +16,7 @@
 - [x] Add persistent rate limits for submissions, ID lookups, appeals and evidence uploads; cap evidence at five files per incident
 - [x] Add live moderator role assignment/revocation, community settings and disconnect controls
 - [x] Add account data export, deletion-request review workflow and evidence retention purge endpoint (cron-triggered)
-- [x] Add scheduled evidence retention worker and privacy controls to the dashboard
+- [x] Add scheduled evidence, stale-observation and rate-limit-event retention with privacy controls in the dashboard
 - [x] Add Telegram webhook mode with secret-token validation and database readiness checks
 - [x] Preserve correction delivery across community disconnects and requeue corrections when the bot is re-added
 - [x] Restrict evidence uploads by incident state and clean up objects after failed metadata writes
