@@ -55,5 +55,6 @@ jobs:
           POSTGRES_PASSWORD: ci-postgres-secret
           MINIO_ROOT_PASSWORD: ci-minio-secret-value
         run: |
+          cp .env.example .env
           docker compose config --quiet
           sh -n ops/backup.sh ops/restore.sh
