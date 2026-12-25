@@ -16,6 +16,8 @@ jobs:
           cache-dependency-path: apps/api/requirements*.txt
       - run: pip install -r requirements-dev.txt
         working-directory: apps/api
+      - run: python -m py_compile app/*.py alembic/env.py alembic/versions/*.py
+        working-directory: apps/api
       - run: PYTHONPATH=. pytest -q
         working-directory: apps/api
   web-build:
