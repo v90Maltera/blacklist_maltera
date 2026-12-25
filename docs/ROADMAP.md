@@ -2,6 +2,8 @@
 
 ## Foundation
 - [x] Telegram WebApp initData verification
+- [x] Harden initData parsing against oversized payloads, duplicate fields and malformed account identifiers
+- [x] Enforce independent review for incident decisions and privacy requests
 - [x] Community and account observation schema
 - [x] Central incident review states
 - [x] Private evidence metadata and storage flow
