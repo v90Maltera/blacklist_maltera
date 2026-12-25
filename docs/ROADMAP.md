@@ -27,5 +27,6 @@
 - [x] Add Telegram operations notifications for permanently failed alert deliveries
 - [x] Add disposable PostgreSQL backup/restore regression drill to CI
 - [ ] Perform a production-like staging restore drill
+- [x] Add a live EICAR/clean-payload ClamAV smoke-test script
 - [ ] Validate ClamAV database freshness, EICAR rejection and scanner recovery in staging
 - [ ] Complete legal/privacy review before accepting live reports
