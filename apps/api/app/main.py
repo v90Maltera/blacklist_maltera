@@ -638,7 +638,7 @@ async def retention_purge(x_internal_secret: str | None = Header(default=None),
         removed.append(evidence.id)
         await db.delete(evidence)
     await db.commit()
-    if removed:
+    if removed or failed_files:
         await audit(db, None, "privacy.evidence_retention_purge", "evidence_batch", "retention",
             {"metadata_removed": len(removed), "files_deleted": deleted_files,
              "files_missing": missing_files, "files_failed": failed_files})
