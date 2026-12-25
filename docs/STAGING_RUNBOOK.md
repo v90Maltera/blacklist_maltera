@@ -11,7 +11,21 @@ This runbook is for an isolated staging environment. Do not use real incident re
 - Configure the host firewall so only the TLS reverse proxy is reachable from the public internet.
 - Create a private external S3-compatible bucket for off-site database backups. Use a dedicated credential with the prefix-scoped permissions in `ops/offsite-backup-iam-policy.example.json`; replace `REPLACE_WITH_PRIVATE_BUCKET` with the exact bucket name and keep the `blacklist-db/` prefix aligned with `OFFSITE_S3_PREFIX`. The template permits only prefix listing, object read/write and multipart cleanup; it does not grant bucket administration or object deletion.
 
-Enable bucket versioning and apply `ops/offsite-backup-lifecycle.example.json` as the lifecycle configuration. It expires current backups after 90 days, noncurrent versions after 30 days and aborts incomplete multipart uploads after 7 days. If versioning is disabled, remove the noncurrent-version and expired-delete-marker lifecycle rule fields before applying the policy. Confirm that the provider supports the S3 lifecycle features used by the template.
+Enable bucket versioning, block all public access, enable default at-rest encryption and apply `ops/offsite-backup-lifecycle.example.json` as the lifecycle configuration. It expires current backups after 90 days, noncurrent versions after 30 days and aborts incomplete multipart uploads after 7 days. For AWS S3, the following commands apply the bucket-side controls (after setting the bucket name):
+
+```sh
+export OFFSITE_S3_BUCKET="your-private-bucket"
+aws s3api put-public-access-block --bucket "$OFFSITE_S3_BUCKET" \
+  --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+aws s3api put-bucket-versioning --bucket "$OFFSITE_S3_BUCKET" \
+  --versioning-configuration Status=Enabled
+aws s3api put-bucket-encryption --bucket "$OFFSITE_S3_BUCKET" \
+  --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+aws s3api put-bucket-lifecycle-configuration --bucket "$OFFSITE_S3_BUCKET" \
+  --lifecycle-configuration file://ops/offsite-backup-lifecycle.example.json
+```
+
+Create a dedicated IAM user/role and attach the prefix-scoped permissions from `ops/offsite-backup-iam-policy.example.json` after replacing the bucket placeholder. Do not use account root credentials in the application. If versioning is disabled, remove the noncurrent-version and expired-delete-marker lifecycle rule fields before applying the policy. Confirm that the provider supports the S3 lifecycle and public-access controls used by the template; for a non-AWS provider, configure equivalent restrictions in its console/API.
 
 ## 2. Configure secrets and public URLs
 
