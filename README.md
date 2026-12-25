@@ -46,6 +46,8 @@ docker compose --profile telegram up --build
 Dashboard: http://localhost:3000  
 API docs: http://localhost:8000/docs
 
+For a remote staging/production host, set `NEXT_PUBLIC_API_URL` to the browser-reachable HTTPS API origin before building the web container, set `WEB_ORIGIN` to the dashboard origin, and set `WEBAPP_URL` to the HTTPS dashboard URL. The API, dashboard and bot webhook ports bind to `127.0.0.1` on the host by default; put a TLS reverse proxy in front rather than exposing these ports directly.
+
 ## Telegram setup
 - Add the bot to each group as administrator and enable chat-member updates.
 - Disable BotFather privacy mode only if message-based observations are needed.
@@ -72,7 +74,7 @@ GitHub Actions validates Python API, migration and off-site backup tests, bot co
 
 ## Telegram webhook mode
 
-Polling is the default for local development. For production, set `BOT_MODE=webhook`, configure `WEBHOOK_BASE_URL` to the public HTTPS URL, set a unique `WEBHOOK_SECRET` (A–Z, a–z, 0–9, `_`, `-`), and configure a TLS-terminating reverse proxy to forward `WEBHOOK_PATH` to the bot service on port 8081. Do not expose the webhook over plain HTTP on the public internet. Keep the webhook secret private and rotate it if exposed.
+Polling is the default for local development. For production, set `BOT_MODE=webhook`, configure `WEBHOOK_BASE_URL` to the public HTTPS URL, set a unique `WEBHOOK_SECRET` (A–Z, a–z, 0–9, `_`, `-`), and configure a TLS-terminating reverse proxy to forward `WEBHOOK_PATH` to the bot service on host loopback port 8081. Do not expose the webhook over plain HTTP on the public internet. Keep the webhook secret private and rotate it if exposed.
 
 
 ### Restore a dump from off-site S3 storage
