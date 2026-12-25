@@ -118,21 +118,35 @@ async def main() -> None:
                                 "Не считайте запись окончательным выводом до завершения пересмотра.")
                     else:
                         text = f"ℹ️ BLACKLIST NETWORK — ОТЗЫВ ЗАПИСИ\\n\\nЗапись {item['reference']} по аккаунту ID {item['telegram_id']} отозвана. Не используйте предыдущие предупреждения как действующие."
-                    sent = await bot.send_message(item["chat_id"], text, disable_web_page_preview=True)
-                    await api("POST", f"/internal/alerts/{item['id']}/result", params={"success": True, "message_id": sent.message_id})
-                except Exception as exc:
-                    result = await api("POST", f"/internal/alerts/{item['id']}/result", params={"success": False, "error": str(exc)[:500]})
-                    if result.get("state") == "failed":
-                        alert_ids = {int(value.strip()) for value in os.getenv("OPS_ALERT_CHAT_IDS", "").split(",") if value.strip().isdigit()}
-                        notice = (f"🚨 BLACKLIST NETWORK: доставка предупреждения окончательно не удалась.\n"
-                                  f"Инцидент: {item.get('reference', 'unknown')}\n"
-                                  f"Сообщество: {item.get('chat_id', 'unknown')}\n"
-                                  f"Ошибка: {str(exc)[:300]}")
-                        for admin_id in alert_ids:
-                            try:
-                                await bot.send_message(admin_id, notice, disable_web_page_preview=True)
-                            except Exception:
-                                log.exception("Could not notify operations contact %s", admin_id)
+                    try:
+                        sent = await bot.send_message(item["chat_id"], text, disable_web_page_preview=True)
+                    except Exception as exc:
+                        try:
+                            result = await api("POST", f"/internal/alerts/{item['id']}/result",
+                                params={"success": False, "error": str(exc)[:500]})
+                        except Exception:
+                            log.exception("Could not acknowledge failed Telegram delivery %s", item["id"])
+                            continue
+                        if result.get("state") == "failed":
+                            alert_ids = {int(value.strip()) for value in os.getenv("OPS_ALERT_CHAT_IDS", "").split(",") if value.strip().isdigit()}
+                            notice = (f"🚨 BLACKLIST NETWORK: доставка предупреждения окончательно не удалась.\n"
+                                      f"Инцидент: {item.get('reference', 'unknown')}\n"
+                                      f"Сообщество: {item.get('chat_id', 'unknown')}\n"
+                                      f"Ошибка: {str(exc)[:300]}")
+                            for admin_id in alert_ids:
+                                try:
+                                    await bot.send_message(admin_id, notice, disable_web_page_preview=True)
+                                except Exception:
+                                    log.exception("Could not notify operations contact %s", admin_id)
+                    else:
+                        try:
+                            await api("POST", f"/internal/alerts/{item['id']}/result",
+                                params={"success": True, "message_id": sent.message_id})
+                        except Exception:
+                            # The Telegram message is already sent. Do not report it as a
+                            # failed send: doing so would create a fast duplicate retry.
+                            # The lease will expire and the delivery will be retried later.
+                            log.exception("Telegram message sent but delivery acknowledgement failed: %s", item["id"])
             except Exception:
                 log.exception("Alert worker failure")
                 await asyncio.sleep(5)
