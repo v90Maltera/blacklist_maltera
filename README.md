@@ -76,7 +76,7 @@ Polling is the default for local development. For production, set `BOT_MODE=webh
 
 ### Migrate existing MinIO evidence to RustFS
 
-If an older deployment already has evidence in MinIO, do not delete its container or volume and do not run `docker compose down -v`. Start the new RustFS-backed stack while the old S3 endpoint is still reachable, then run the non-destructive copy from the API container:
+If an older deployment already has evidence in MinIO, pause writes to the old API, keep the old storage endpoint reachable, and do not delete its container or volume or run `docker compose down -v`. Start the new RustFS-backed stack, then run the non-destructive copy from the API container:
 
 ```sh
 docker compose exec \
