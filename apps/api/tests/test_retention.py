@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import main
@@ -35,7 +36,7 @@ def test_retention_purges_old_observations_and_rate_limit_events(monkeypatch):
             assert result["observations_removed"] == 1
             assert result["rate_limit_events_removed"] == 1
             assert await db.scalar(
-                __import__("sqlalchemy").select(__import__("sqlalchemy").func.count())
+                select(func.count())
                 .select_from(CommunityAccountObservation)
             ) == 0
             assert await db.scalar(
