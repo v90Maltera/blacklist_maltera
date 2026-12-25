@@ -70,6 +70,7 @@ async def main() -> None:
             if event.new_chat_member.status in {"left", "kicked"}:
                 await api("POST", "/internal/communities/deactivate", params={"chat_id": event.chat.id})
             else:
+                await api("POST", "/internal/communities/reconnected", params={"chat_id": event.chat.id})
                 admins = await bot.get_chat_administrators(event.chat.id)
                 for admin in admins:
                     if not admin.user.is_bot:
