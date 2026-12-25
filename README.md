@@ -81,11 +81,12 @@ Polling is the default for local development. For production, set `BOT_MODE=webh
 2. Set `EVIDENCE_ENCRYPTION_KEY` to the new primary key and `EVIDENCE_ENCRYPTION_KEYS` to a comma-separated list of the old key(s) in every API instance.
 3. Restart all API instances with both new and old keys configured. Stop the retention worker while rotating:
    ```sh
+   docker compose up -d --force-recreate api
    docker compose stop retention
    docker compose exec -T api python scripts/rotate_evidence_key.py
    ```
 4. The script encrypts legacy plaintext objects and re-encrypts older Fernet objects with the new primary key. It is safe to rerun after interruption; already-current objects are skipped.
-5. Verify evidence downloads, remove old keys from `EVIDENCE_ENCRYPTION_KEYS`, restart API instances, then restart retention.
+5. Verify evidence downloads, remove old keys from `EVIDENCE_ENCRYPTION_KEYS`, then run `docker compose up -d --force-recreate api` and `docker compose up -d retention`.
 
 Keep old keys backed up until the rotation and sample-download checks are complete. Do not remove an old key while any object still depends on it.
 
