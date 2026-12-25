@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import Actor, current_actor, require_network_moderator, require_superadmin
 from .db import SessionLocal, engine, settings
 from .storage import delete_evidence, get_evidence, put_evidence
+from .review_policy import may_review_incident, may_review_privacy_request
 from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, Incident,
@@ -285,10 +286,11 @@ async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor)
     if not x: raise HTTPException(404,"Incident not found")
     if x.status in {IncidentStatus.revoked,IncidentStatus.approved,IncidentStatus.disputed}: raise HTTPException(409,"Use the dispute/revocation workflow for this record")
     new=IncidentStatus(payload.decision)
+    if not may_review_incident(x.submitted_by_telegram_id, actor.telegram_id):
+        raise HTTPException(403,"Submitters cannot review their own incidents")
     if new==IncidentStatus.approved:
         n=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
         if n<1: raise HTTPException(409,"Evidence is required before approval")
-        if actor.telegram_id==x.submitted_by_telegram_id: raise HTTPException(403,"Submitters cannot approve their own incidents")
         if not payload.public_summary: raise HTTPException(422,"Neutral public summary is required")
         x.public_summary=payload.public_summary.strip()
     old=x.status; x.status=new
@@ -641,6 +643,8 @@ async def review_privacy_request(request_id: uuid.UUID, payload: PrivacyReview,
     row = await db.scalar(select(PrivacyRequest).where(PrivacyRequest.id == request_id).with_for_update())
     if not row:
         raise HTTPException(404, "Privacy request not found")
+    if not may_review_privacy_request(row.telegram_user_id, actor.telegram_id):
+        raise HTTPException(403, "You cannot review your own privacy request")
     if row.status != "pending":
         raise HTTPException(409, "Privacy request has already been reviewed")
     row.status = "approved" if payload.decision == "approve" else "rejected"
