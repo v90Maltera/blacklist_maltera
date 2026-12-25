@@ -90,6 +90,53 @@ jobs:
       - name: Remove CI backup files
         if: always()
         run: sudo rm -rf .ci-backups
+  minio-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+        working-directory: apps/api
+      - name: Start MinIO and create a bucket-scoped API identity
+        env:
+          MINIO_ROOT_USER: blacklist-root-ci
+          MINIO_ROOT_PASSWORD: ci-minio-root-secret
+          MINIO_APP_USER: blacklist-api-ci
+          MINIO_APP_PASSWORD: ci-minio-app-secret
+        run: |
+          docker run -d --name blacklist-minio -p 9000:9000 \
+            -e MINIO_ROOT_USER="$MINIO_ROOT_USER" \
+            -e MINIO_ROOT_PASSWORD="$MINIO_ROOT_PASSWORD" \
+            minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          docker run --rm --network host -v "$PWD:/workspace" -w /workspace \
+            -e MINIO_ROOT_USER="$MINIO_ROOT_USER" \
+            -e MINIO_ROOT_PASSWORD="$MINIO_ROOT_PASSWORD" \
+            -e MINIO_APP_USER="$MINIO_APP_USER" \
+            -e MINIO_APP_PASSWORD="$MINIO_APP_PASSWORD" \
+            minio/mc:RELEASE.2025-04-16T18-13-26Z sh -ec '
+              until mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"; do sleep 2; done
+              mc mb --ignore-existing local/blacklist-evidence
+              mc anonymous set none local/blacklist-evidence
+              mc admin policy create local blacklist-evidence-rw /workspace/ops/minio-evidence-policy.json
+              mc admin user add local "$MINIO_APP_USER" "$MINIO_APP_PASSWORD"
+              mc admin policy attach local blacklist-evidence-rw --user "$MINIO_APP_USER"
+            '
+      - name: Test encrypted S3 roundtrip using the restricted identity
+        env:
+          PYTHONPATH: apps/api
+          EVIDENCE_STORAGE_BACKEND: s3
+          EVIDENCE_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+          S3_ENDPOINT_URL: http://127.0.0.1:9000
+          S3_ACCESS_KEY_ID: blacklist-api-ci
+          S3_SECRET_ACCESS_KEY: ci-minio-app-secret
+          S3_BUCKET: blacklist-evidence
+          S3_REGION: us-east-1
+        run: python apps/api/scripts/s3_storage_smoke.py
+      - name: Remove MinIO container
+        if: always()
+        run: docker rm -f blacklist-minio || true
   compose-check:
     runs-on: ubuntu-latest
     steps:
