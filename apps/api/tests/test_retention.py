@@ -40,11 +40,11 @@ def test_retention_purges_old_observations_and_rate_limit_events(monkeypatch):
                 .select_from(CommunityAccountObservation)
             ) == 0
             assert await db.scalar(
-                __import__("sqlalchemy").select(__import__("sqlalchemy").func.count())
+                select(func.count())
                 .select_from(RateLimitEvent)
             ) == 0
             assert await db.scalar(
-                __import__("sqlalchemy").select(__import__("sqlalchemy").func.count())
+                select(func.count())
                 .select_from(AuditEvent)
             ) == 1
         await engine.dispose()
