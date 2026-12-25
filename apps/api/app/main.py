@@ -206,12 +206,12 @@ async def resolve_dispute(reference:str,decision:str=Query(...,pattern="^(upheld
     recipients=(await db.scalars(select(AlertDelivery.community_id).where(
         AlertDelivery.incident_id==x.id,AlertDelivery.state=="delivered",
         AlertDelivery.event_type.like("approved%")).distinct())).all()
+    pending_disputes=(await db.scalars(select(AlertDelivery).where(
+        AlertDelivery.incident_id==x.id,AlertDelivery.event_type.like("disputed%"),
+        AlertDelivery.state.in_(["queued","processing"])))).all()
+    for pending in pending_disputes: pending.state="cancelled"
     if decision=="upheld":
         if not x.public_summary: raise HTTPException(409,"The incident has no approved public summary")
-        pending_disputes=(await db.scalars(select(AlertDelivery).where(
-            AlertDelivery.incident_id==x.id,AlertDelivery.event_type.like("disputed%"),
-            AlertDelivery.state.in_(["queued","processing"])))).all()
-        for pending in pending_disputes: pending.state="cancelled"
         for cid in recipients:
             db.add(AlertDelivery(incident_id=x.id,community_id=cid,
                 event_type=await delivery_event(db,x.id,cid,"upheld"),state="queued"))
