@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, MultiFernet
 
 from app import storage
 
@@ -39,3 +39,33 @@ def test_encrypted_evidence_rejects_wrong_key(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "FERNET", Fernet(Fernet.generate_key()))
     with pytest.raises(RuntimeError, match="encryption key is invalid"):
         storage.get_evidence("encrypted.bin")
+
+def test_evidence_key_rotation_reencrypts_old_objects_and_is_idempotent(tmp_path, monkeypatch):
+    old_key = Fernet.generate_key()
+    new_key = Fernet.generate_key()
+    monkeypatch.setattr(storage, "BACKEND", "local")
+    monkeypatch.setattr(storage, "LOCAL_ROOT", Path(tmp_path))
+    monkeypatch.setattr(storage, "FERNET_KEYS", [Fernet(old_key)])
+    monkeypatch.setattr(storage, "FERNET", Fernet(old_key))
+    storage.put_evidence("rotate.bin", b"evidence to rotate", "application/pdf")
+
+    keys = [Fernet(new_key), Fernet(old_key)]
+    monkeypatch.setattr(storage, "FERNET_KEYS", keys)
+    monkeypatch.setattr(storage, "FERNET", MultiFernet(keys))
+    assert storage.rotate_evidence_key("rotate.bin") is True
+
+    monkeypatch.setattr(storage, "FERNET_KEYS", [Fernet(new_key)])
+    monkeypatch.setattr(storage, "FERNET", Fernet(new_key))
+    assert storage.get_evidence("rotate.bin") == b"evidence to rotate"
+    assert storage.rotate_evidence_key("rotate.bin") is False
+
+
+def test_key_rotation_leaves_legacy_plaintext_unchanged(tmp_path, monkeypatch):
+    key = Fernet.generate_key()
+    monkeypatch.setattr(storage, "BACKEND", "local")
+    monkeypatch.setattr(storage, "LOCAL_ROOT", Path(tmp_path))
+    monkeypatch.setattr(storage, "FERNET_KEYS", [Fernet(key)])
+    monkeypatch.setattr(storage, "FERNET", Fernet(key))
+    (Path(tmp_path) / "legacy.bin").write_bytes(b"legacy evidence")
+    assert storage.rotate_evidence_key("legacy.bin") is False
+    assert storage.get_evidence("legacy.bin") == b"legacy evidence"
