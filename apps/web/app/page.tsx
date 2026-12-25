@@ -299,7 +299,7 @@ export default function Home() {
       <form className="role-form" onSubmit={grantRole}>
         <label>Telegram ID<input inputMode="numeric" value={roleTelegramId} onChange={e=>setRoleTelegramId(e.target.value.replace(/\D/g,''))} placeholder="ID пользователя" required/></label>
         <label>Роль<select value={roleValue} onChange={e=>setRoleValue(e.target.value)}><option value="network_moderator">Сетевой модератор</option><option value="senior_moderator">Старший модератор</option></select></label>
-        <button disabled={busy||!/^\\d{4,15}$/.test(roleTelegramId)}>Назначить роль</button>
+        <button disabled={busy||!/^\d{4,15}$/.test(roleTelegramId)}>Назначить роль</button>
       </form>
       {roleAssignments.length?roleAssignments.map(x=><div className="role-row" key={x.telegram_id}><div><b>{x.telegram_id}</b><small>{x.role.replaceAll('_',' ')} · назначил {x.granted_by}</small></div><button className="small danger-outline" disabled={busy} onClick={()=>revokeRole(x.telegram_id)}>Снять роль</button></div>):<p className="empty">Пока нет ролей, назначенных из панели.</p>}
       <div className="audit-head"><h3>Журнал последних действий</h3><span>30 событий</span></div>
