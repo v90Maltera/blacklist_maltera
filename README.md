@@ -28,7 +28,7 @@ Telegram community incident-intelligence network. This repository is an early ru
 ## Local setup
 1. Copy `.env.example` to `.env`.
 2. Set `BOT_TOKEN`.
-3. Replace `POSTGRES_PASSWORD` and `BOT_INTERNAL_SECRET` with independent long random secrets.
+3. Replace `POSTGRES_PASSWORD`, `BOT_INTERNAL_SECRET`, `MINIO_ROOT_PASSWORD` and `MINIO_APP_PASSWORD` with independent long random secrets. Generate a valid `EVIDENCE_ENCRYPTION_KEY` using the Python command in the Operations section.
 4. Put your Telegram numeric ID in `SUPERADMIN_IDS`; configure network moderators in `NETWORK_MODERATOR_IDS`.
 5. Start API, database and web dashboard:
 
