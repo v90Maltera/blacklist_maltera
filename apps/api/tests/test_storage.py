@@ -72,3 +72,57 @@ def test_key_rotation_encrypts_legacy_plaintext(tmp_path, monkeypatch):
     assert stored.startswith(storage.ENCRYPTION_MARKER)
     assert storage.get_evidence("legacy.bin") == b"legacy evidence"
     assert storage.rotate_evidence_key("legacy.bin") is False
+
+class TrackedBody:
+    def __init__(self, payload):
+        self.payload = payload
+        self.closed = False
+
+    def read(self):
+        return self.payload
+
+    def close(self):
+        self.closed = True
+
+
+def test_s3_evidence_read_closes_stream(tmp_path, monkeypatch):
+    body = TrackedBody(b"legacy evidence")
+    class FakeS3:
+        def get_object(self, **kwargs):
+            return {"Body": body}
+
+    monkeypatch.setattr(storage, "BACKEND", "s3")
+    monkeypatch.setattr(storage, "_client", lambda: FakeS3())
+    assert storage.get_evidence("evidence.bin") == b"legacy evidence"
+    assert body.closed is True
+
+
+def test_s3_key_rotation_closes_stream_and_preserves_content_type(monkeypatch):
+    old_key = Fernet.generate_key()
+    new_key = Fernet.generate_key()
+    old_fernet = Fernet(old_key)
+    stored = storage.ENCRYPTION_MARKER + old_fernet.encrypt(b"evidence")
+    body = TrackedBody(stored)
+
+    class FakeS3:
+        def __init__(self):
+            self.put_args = None
+
+        def get_object(self, **kwargs):
+            return {"Body": body, "ContentType": "application/pdf"}
+
+        def put_object(self, **kwargs):
+            self.put_args = kwargs
+
+    client = FakeS3()
+    monkeypatch.setattr(storage, "BACKEND", "s3")
+    monkeypatch.setattr(storage, "_client", lambda: client)
+    new_fernet = Fernet(new_key)
+    monkeypatch.setattr(storage, "FERNET_KEYS", [new_fernet, old_fernet])
+    monkeypatch.setattr(storage, "FERNET", MultiFernet([new_fernet, old_fernet]))
+
+    assert storage.rotate_evidence_key("evidence.bin") is True
+    assert body.closed is True
+    assert client.put_args["ContentType"] == "application/pdf"
+    assert client.put_args["Body"].startswith(storage.ENCRYPTION_MARKER)
+    assert new_fernet.decrypt(client.put_args["Body"][len(storage.ENCRYPTION_MARKER):]) == b"evidence"
