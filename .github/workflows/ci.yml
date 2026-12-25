@@ -46,6 +46,41 @@ jobs:
       - run: python -m py_compile app/main.py
         working-directory: apps/bot
 
+  backup-restore-drill:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: blacklist
+          POSTGRES_USER: blacklist
+          POSTGRES_PASSWORD: ci-postgres-secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U blacklist -d blacklist"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run backup and restore against disposable PostgreSQL
+        run: |
+          docker run --rm --network host -v "$PWD:/workspace" -w /workspace \
+            -e PGHOST=127.0.0.1 -e PGUSER=blacklist -e PGDATABASE=blacklist \
+            -e POSTGRES_PASSWORD=ci-postgres-secret \
+            postgres:17-alpine sh -ec '
+              psql -v ON_ERROR_STOP=1 -c "CREATE TABLE restore_probe (id integer PRIMARY KEY, value text NOT NULL); INSERT INTO restore_probe VALUES (1, '\''backup-ok'\'');"
+              BACKUP_ONCE=1 BACKUP_DIR=/workspace/.ci-backups sh ops/backup.sh
+              backup_file="$(find /workspace/.ci-backups -type f -name "blacklist-*.dump" | head -n 1)"
+              test -n "$backup_file"
+              psql -v ON_ERROR_STOP=1 -c "DROP TABLE restore_probe"
+              CONFIRM_RESTORE=YES sh ops/restore.sh "$backup_file"
+              psql -v ON_ERROR_STOP=1 -Atqc "SELECT value FROM restore_probe WHERE id = 1" | grep -qx "backup-ok"
+            '
+      - name: Remove CI backup files
+        if: always()
+        run: rm -rf .ci-backups
   compose-check:
     runs-on: ubuntu-latest
     steps:
