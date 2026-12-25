@@ -20,5 +20,6 @@
 - [x] Add Telegram webhook mode with secret-token validation and database readiness checks
 - [ ] Move evidence to private S3-compatible object storage with malware scanning
 - [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
-- [ ] Add alert delivery notifications and automated backup restore drills
+- [x] Add Telegram operations notifications for permanently failed alert deliveries
+- [ ] Perform automated backup restore drills in isolated staging
 - [ ] Complete legal/privacy review before accepting live reports
