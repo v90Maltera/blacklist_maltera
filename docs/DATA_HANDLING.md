@@ -59,7 +59,8 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 ## User rights workflow and known limitation
 
 - A user can request an export of data associated with their Telegram account. The current export includes incident records involving the account, its community observations, privacy requests and review actions initiated by that account; evidence file bytes, other reviewers' private notes, delivery history and central audit logs are excluded.
-- A user can submit a deletion request and authorized network moderators can approve or reject the request.
+- A user can submit a deletion request, withdraw it while it is still pending, and authorized network moderators can approve or reject it.
+- Withdrawal changes only the request status; it does not delete account data.
 - **Approval currently records a decision only. It does not execute deletion or anonymization.** A verified deletion policy must define how to treat approved incident evidence, target identifiers, delivery records, audit trails, backups, legal holds and previously notified communities before execution is implemented.
 - Other reviewers' private notes are excluded from a user's export.
 - Corrections and revocations are delivered to communities that received the original alert; they are not suppressed by a community's network disconnect.
