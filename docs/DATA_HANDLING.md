@@ -1,0 +1,74 @@
+# BLACKLIST NETWORK — Data handling map
+
+> Internal engineering and legal-review document. This is not a published privacy notice, legal advice, or a statement that the service is compliant in any particular jurisdiction. Obtain qualified legal review before accepting real reports.
+
+## Purpose and boundaries
+
+BLACKLIST NETWORK helps participating Telegram communities exchange narrowly scoped, moderator-reviewed incident alerts. It does not scan all Telegram chats, retrieve full member lists, or establish a person's real-world identity. Telegram IDs identify Telegram accounts only and are not proof of identity, intent, or guilt.
+
+Observations begin only after the bot is installed and only from Telegram updates the bot can receive. Coverage is therefore incomplete and time-bounded.
+
+## Data categories and sources
+
+| Data | Source | Operational purpose |
+|---|---|---|
+| Telegram user ID, username and display name when available | Telegram updates and community submissions | Identify an account involved in an incident or observed in a participating community |
+| Community chat ID, title, username and bot/admin state | Telegram bot membership/admin updates | Route alerts and enforce community-level permissions |
+| First/last observation timestamps and event source | Accessible Telegram message/member updates | Record that an account was observed in a participating community |
+| Incident category, description, public summary, status and submitter ID | Community admin/moderator submission and central review | Review and distribute approved incident notices |
+| Evidence file bytes, media type, SHA-256 and uploader ID | Authorized incident evidence uploads | Support central moderation and appeals |
+| Appeals, review decisions and moderator notes | Submitters, affected account holders and network moderators | Contest, review, correct or revoke an incident |
+| Alert state, attempts, destination community and Telegram message ID | Delivery worker and Telegram API | Deliver, retry, correct and audit alerts |
+| Audit events, rate-limit events and privacy requests | Application operations | Security, abuse prevention, accountability and rights-request handling |
+
+## Access boundaries
+
+- Community administrators and moderators manage only communities where they are authorized.
+- Network moderators and senior moderators review central incidents and access private evidence as required for case review.
+- Super administrators manage network roles and access the central audit log.
+- The API uses Telegram WebApp \`initData\` verification for user sessions and a separate internal secret for bot/worker endpoints.
+- Evidence is not public. The API uses a bucket-scoped storage identity; the root storage credentials are reserved for initialization.
+- The service has no public accusation wall, public comments, crowd voting or public evidence gallery.
+
+## Security controls
+
+- Evidence uploads are scanned by ClamAV before persistence. Uploads fail closed if the scanner is unavailable.
+- New evidence payloads are Fernet-encrypted in the API before local or S3-compatible persistence. The same \`EVIDENCE_ENCRYPTION_KEY\` must be configured on every API instance and backed up separately. Loss of the key makes newly encrypted evidence unrecoverable.
+- Objects written before application encryption was introduced remain readable as legacy plaintext and are not retroactively encrypted.
+- S3-compatible storage is private; the API uses a dedicated bucket-scoped identity.
+- API and internal responses disable HTTP caching. Audit events record moderation and operational actions.
+- Backups are stored locally and can optionally be replicated to an external HTTPS S3-compatible bucket with SHA-256 metadata verification and server-side encryption.
+
+## Current retention behavior
+
+Defaults are configurable. Retention is an engineering control, not a final legal retention schedule.
+
+| Data | Current behavior |
+|---|---|
+| Community account observations | Purged after 365 days without a new observation (\`OBSERVATION_RETENTION_DAYS\`) |
+| Rate-limit events | Purged after 30 days (\`RATE_LIMIT_RETENTION_DAYS\`) |
+| Evidence attached to rejected or revoked incidents | Purged after 365 days (\`EVIDENCE_RETENTION_DAYS\`), unless active alert delivery is pending |
+| Evidence attached to pending, under-review, disputed or approved incidents | Retained; no automatic purge rule currently applies |
+| Incident decisions and review history | Retained |
+| Alert delivery history | Retained to support corrections, revocations and auditability |
+| Audit events | Retained; no automatic purge rule currently applies |
+| Privacy requests | Retained; no automatic purge rule currently applies |
+| Local PostgreSQL backup dumps | Rotated after 14 days by default |
+| Off-site backup dumps | Not deleted by the replication worker; configure lifecycle retention at the storage provider |
+
+## User rights workflow and known limitation
+
+- A user can request an export of data associated with their Telegram account.
+- A user can submit a deletion request and authorized network moderators can approve or reject the request.
+- **Approval currently records a decision only. It does not execute deletion or anonymization.** A verified deletion policy must define how to treat approved incident evidence, target identifiers, delivery records, audit trails, backups, legal holds and previously notified communities before execution is implemented.
+- Other reviewers' private notes are excluded from a user's export.
+- Corrections and revocations are delivered to communities that received the original alert; they are not suppressed by a community's network disconnect.
+
+## Decisions required before production
+
+1. Legal review of lawful basis, roles/controller relationships, notice/consent language, data-subject rights, cross-border transfers and applicable retention obligations.
+2. Define and implement deletion/anonymization, including treatment of backups, audit trails, approved incidents and notices already delivered.
+3. Define a retention schedule for incident records, evidence, appeals, delivery history, audit events and privacy requests.
+4. Publish a user-facing privacy notice and terms before collecting real incident reports.
+5. Complete a security assessment and penetration test.
+6. Test encryption-key backup and recovery, off-site backup restoration, ClamAV signature refresh and failure recovery in staging.
