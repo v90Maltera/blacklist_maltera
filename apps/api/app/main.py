@@ -481,8 +481,8 @@ async def next_alert(x_internal_secret:str|None=Header(default=None),db:AsyncSes
     if not item: return {"item":None}
     item.state="processing"; item.locked_at=datetime.now(timezone.utc); await db.commit()
     incident=await db.get(Incident,item.incident_id); community=await db.get(Community,item.community_id)
-    if (not community or not community.is_active or
-        (item.event_type.startswith("approved") and (not community.network_enabled or incident.status!=IncidentStatus.approved or not community.alerts_enabled))):
+    from .delivery_policy import should_cancel_delivery
+    if should_cancel_delivery(item.event_type, community, incident):
         item.state="cancelled"; await db.commit(); return {"item":None}
     return {"item":{"id":str(item.id),"chat_id":community.telegram_chat_id,"event_type":item.event_type,
         "reference":incident.public_ref,"telegram_id":incident.telegram_user_id,"category":incident.category.value,
