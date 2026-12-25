@@ -1,0 +1,305 @@
+"""BLACKLIST NETWORK API: incident intake, central review, observations and alerts."""
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone, timedelta
+import hashlib
+import os
+import secrets
+import uuid
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select, func, or_, and_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .auth import Actor, current_actor, require_network_moderator, require_superadmin
+from .db import SessionLocal, engine, settings
+from .models import (
+    Base, Community, CommunityAdmin, CommunityAccountObservation, Incident,
+    IncidentCategory, IncidentStatus, EvidenceMetadata, ReviewDecision,
+    AlertDelivery, AuditEvent,
+)
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if settings.app_env != "production":
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    yield
+    await engine.dispose()
+
+app = FastAPI(title="BLACKLIST NETWORK API", version="0.3.0")
+app.add_middleware(CORSMiddleware, allow_origins=list({"http://localhost:3000", settings.web_origin}),
+    allow_credentials=False, allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-Internal-Secret"])
+
+async def db_session():
+    async with SessionLocal() as session:
+        yield session
+
+def check_internal(secret: str | None):
+    if not settings.bot_internal_secret or not secret or not secrets.compare_digest(settings.bot_internal_secret, secret):
+        raise HTTPException(401, "Invalid internal service credential")
+
+async def audit(db, actor, action, kind, object_id, details=None):
+    db.add(AuditEvent(actor_telegram_id=actor, action=action, object_type=kind, object_id=str(object_id), details=details or {}))
+
+async def delivery_event(db, incident_id, community_id, prefix):
+    count = await db.scalar(select(func.count()).select_from(AlertDelivery).where(
+        AlertDelivery.incident_id == incident_id, AlertDelivery.community_id == community_id,
+        AlertDelivery.event_type.like(prefix + "%"))) or 0
+    return prefix if count == 0 else f"{prefix}_{count + 1}"
+
+class Submission(BaseModel):
+    telegram_id: int = Field(gt=0)
+    category: IncidentCategory
+    description: str = Field(min_length=30, max_length=3000)
+    acknowledgement: bool
+    community_chat_id: int
+
+class Review(BaseModel):
+    decision: str = Field(pattern="^(approved|rejected|under_review)$")
+    reason: str = Field(min_length=10, max_length=1500)
+    public_summary: str | None = Field(default=None, min_length=20, max_length=300)
+
+class Appeal(BaseModel):
+    reason: str = Field(min_length=20, max_length=2000)
+
+class Observation(BaseModel):
+    chat_id: int
+    title: str = Field(max_length=255)
+    username: str | None = Field(default=None, max_length=64)
+    user_id: int = Field(gt=0)
+    source: str = Field(default="telegram_update", max_length=32)
+
+@app.get("/health")
+async def health():
+    return {"status":"ok","service":"blacklist-network-api","time":datetime.now(timezone.utc)}
+
+@app.get("/api/v1/me")
+async def me(actor: Actor = Depends(current_actor)):
+    return {"telegram_id":actor.telegram_id,"username":actor.username,"first_name":actor.first_name,"role":actor.role}
+
+@app.get("/api/v1/overview")
+async def overview(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
+    communities = await db.scalar(select(func.count()).select_from(Community).where(Community.is_active.is_(True))) or 0
+    approved = await db.scalar(select(func.count()).select_from(Incident).where(Incident.status == IncidentStatus.approved)) or 0
+    pending = await db.scalar(select(func.count()).select_from(Incident).where(Incident.status.in_([IncidentStatus.pending,IncidentStatus.under_review]))) or 0
+    queued = await db.scalar(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.state == "queued")) or 0
+    return {"mode":"live","connected_communities":communities,"approved_incidents":approved,"pending_reviews":pending,"queued_alerts":queued}
+
+@app.get("/api/v1/my-communities")
+async def my_communities(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
+    rows=(await db.execute(select(Community).join(CommunityAdmin,CommunityAdmin.community_id==Community.id).where(
+        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True),Community.is_active.is_(True)))).scalars().all()
+    return [{"id":str(x.id),"chat_id":x.telegram_chat_id,"title":x.title,"username":x.username} for x in rows]
+
+@app.post("/api/v1/submissions",status_code=201)
+async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: AsyncSession=Depends(db_session)):
+    if not payload.acknowledgement: raise HTTPException(400,"Accuracy and evidence acknowledgement is required")
+    community=await db.scalar(select(Community).where(Community.telegram_chat_id==payload.community_chat_id,Community.is_active.is_(True)))
+    if not community: raise HTTPException(404,"Community is not connected")
+    admin=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
+        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
+    if actor.role not in {"network_moderator","senior_moderator","super_admin"} and not admin:
+        raise HTTPException(403,"Only registered community admins can submit incidents")
+    incident=Incident(public_ref="BN-"+secrets.token_hex(5).upper(),telegram_user_id=payload.telegram_id,
+        category=payload.category,description=payload.description,submitted_by_telegram_id=actor.telegram_id,
+        submitted_from_community_id=community.id,status=IncidentStatus.pending)
+    db.add(incident); await db.flush()
+    await audit(db,actor.telegram_id,"incident.submitted","incident",incident.id,{"community_id":str(community.id)})
+    await db.commit()
+    return {"reference":incident.public_ref,"status":incident.status.value}
+
+@app.get("/api/v1/incidents")
+async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=1,le=100),
+                         actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_moderator(actor)
+    q=select(Incident).order_by(Incident.created_at.desc()).limit(limit)
+    if status: q=q.where(Incident.status==status)
+    rows=(await db.scalars(q)).all()
+    return [{"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category.value,
+        "status":x.status.value,"description":x.description,"created_at":x.created_at} for x in rows]
+
+@app.get("/api/v1/incidents/{telegram_id}")
+async def lookup(telegram_id:int,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==telegram_id,
+        Incident.status.in_([IncidentStatus.approved,IncidentStatus.disputed])).order_by(Incident.created_at.desc()))).all()
+    await audit(db,actor.telegram_id,"account.lookup","telegram_account",telegram_id,{"matches":len(rows)})
+    await db.commit()
+    return {"telegram_id":telegram_id,"matches":[{"reference":x.public_ref,"category":x.category.value,
+        "summary":x.public_summary,"status":x.status.value,"created_at":x.created_at} for x in rows],
+        "notice":"No match is not a safety guarantee. Telegram ID identifies an account, not a verified person."}
+
+@app.get("/api/v1/incidents/{reference}/details")
+async def details(reference:str,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_moderator(actor)
+    x=await db.scalar(select(Incident).where(Incident.public_ref==reference))
+    if not x: raise HTTPException(404,"Incident not found")
+    ev=(await db.scalars(select(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id))).all()
+    return {"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category.value,"status":x.status.value,
+        "description":x.description,"public_summary":x.public_summary,
+        "evidence":[{"id":str(e.id),"media_type":e.media_type,"sha256":e.sha256} for e in ev]}
+
+@app.post("/api/v1/incidents/{reference}/review")
+async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_moderator(actor)
+    x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
+    if not x: raise HTTPException(404,"Incident not found")
+    if x.status in {IncidentStatus.revoked,IncidentStatus.approved,IncidentStatus.disputed}: raise HTTPException(409,"Use the dispute/revocation workflow for this record")
+    new=IncidentStatus(payload.decision)
+    if new==IncidentStatus.approved:
+        n=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
+        if n<1: raise HTTPException(409,"Evidence is required before approval")
+        if actor.telegram_id==x.submitted_by_telegram_id: raise HTTPException(403,"Submitters cannot approve their own incidents")
+        if not payload.public_summary: raise HTTPException(422,"Neutral public summary is required")
+        x.public_summary=payload.public_summary.strip()
+    old=x.status; x.status=new
+    db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,previous_status=old,new_status=new,reason=payload.reason))
+    await audit(db,actor.telegram_id,"incident.reviewed","incident",x.id,{"from":old.value,"to":new.value})
+    if new==IncidentStatus.approved:
+        ids=(await db.scalars(select(CommunityAccountObservation.community_id).where(
+            CommunityAccountObservation.telegram_user_id==x.telegram_user_id).distinct())).all()
+        for cid in ids: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"approved"),state="queued"))
+    await db.commit()
+    return {"reference":reference,"status":new.value}
+
+@app.post("/api/v1/incidents/{reference}/appeal")
+async def appeal(reference:str,payload:Appeal,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
+    if not x: raise HTTPException(404,"Incident not found")
+    if x.status not in {IncidentStatus.approved,IncidentStatus.pending,IncidentStatus.under_review,IncidentStatus.rejected}:
+        raise HTTPException(409,"Incident cannot be appealed in this state")
+    old=x.status; x.status=IncidentStatus.disputed
+    db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,previous_status=old,
+        new_status=IncidentStatus.disputed,reason="Appeal: "+payload.reason))
+    recipients=(await db.scalars(select(AlertDelivery.community_id).where(AlertDelivery.incident_id==x.id,
+        AlertDelivery.state=="delivered").distinct())).all()
+    for cid in recipients: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"disputed"),state="queued"))
+    await audit(db,actor.telegram_id,"incident.appealed","incident",x.id)
+    await db.commit()
+    return {"reference":reference,"status":"disputed","corrections_queued":len(recipients)}
+
+@app.post("/api/v1/incidents/{reference}/revoke")
+async def revoke(reference:str,reason:str=Query(...,min_length=10),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_superadmin(actor)
+    x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
+    if not x: raise HTTPException(404,"Incident not found")
+    if x.status==IncidentStatus.revoked: return {"status":"revoked"}
+    old=x.status; x.status=IncidentStatus.revoked
+    db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,previous_status=old,new_status=x.status,reason=reason))
+    recipients=(await db.scalars(select(AlertDelivery.community_id).where(AlertDelivery.incident_id==x.id,AlertDelivery.state=="delivered").distinct())).all()
+    for cid in recipients: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"revoked"),state="queued"))
+    await audit(db,actor.telegram_id,"incident.revoked","incident",x.id)
+    await db.commit()
+    return {"status":"revoked","corrections_queued":len(recipients)}
+
+@app.post("/api/v1/evidence/{reference}",status_code=201)
+async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
+    if not x: raise HTTPException(404,"Incident not found")
+    if x.submitted_by_telegram_id!=actor.telegram_id and actor.role not in {"network_moderator","senior_moderator","super_admin"}:
+        raise HTTPException(403,"Not allowed to attach evidence")
+    allowed={"image/jpeg":b"\xff\xd8\xff","image/png":b"\x89PNG\r\n\x1a\n","application/pdf":b"%PDF-"}
+    if file.content_type not in allowed: raise HTTPException(415,"Unsupported evidence type")
+    data=await file.read(settings.evidence_max_bytes+1)
+    if not data or len(data)>settings.evidence_max_bytes or not data.startswith(allowed[file.content_type]):
+        raise HTTPException(415,"Evidence is invalid or exceeds the size limit")
+    os.makedirs(settings.evidence_storage_path,mode=0o700,exist_ok=True)
+    key=uuid.uuid4().hex+".bin"; path=os.path.join(settings.evidence_storage_path,key)
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    with os.fdopen(fd,"wb") as out: out.write(data)
+    digest=hashlib.sha256(data).hexdigest()
+    db.add(EvidenceMetadata(incident_id=x.id,storage_key=key,media_type=file.content_type,sha256=digest,uploaded_by_telegram_id=actor.telegram_id))
+    await db.commit()
+    return {"uploaded":True,"sha256":digest}
+
+@app.get("/api/v1/evidence/{evidence_id}")
+async def evidence_get(evidence_id:uuid.UUID,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_moderator(actor)
+    x=await db.get(EvidenceMetadata,evidence_id)
+    if not x: raise HTTPException(404,"Evidence not found")
+    path=os.path.join(settings.evidence_storage_path,x.storage_key)
+    if not os.path.isfile(path): raise HTTPException(410,"Evidence unavailable")
+    return FileResponse(path,media_type="application/octet-stream",filename=f"evidence-{evidence_id}.bin",
+        headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
+
+@app.post("/internal/communities",status_code=202)
+async def register_community(chat_id:int,title:str,username:str|None=None,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+    check_internal(x_internal_secret)
+    x=await db.scalar(select(Community).where(Community.telegram_chat_id==chat_id))
+    if x: x.title=title[:255]; x.username=username; x.is_active=True
+    else: db.add(Community(telegram_chat_id=chat_id,title=title[:255],username=username))
+    await db.commit(); return {"registered":True}
+
+@app.post("/internal/communities/deactivate")
+async def deactivate_community(chat_id:int,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+    check_internal(x_internal_secret)
+    x=await db.scalar(select(Community).where(Community.telegram_chat_id==chat_id))
+    if x: x.is_active=False; await db.commit()
+    return {"deactivated":bool(x)}
+
+@app.post("/internal/community-admins")
+async def sync_admin(chat_id:int,user_id:int,is_admin:bool=True,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+    check_internal(x_internal_secret)
+    community=await db.scalar(select(Community).where(Community.telegram_chat_id==chat_id))
+    if not community: raise HTTPException(404,"Community not registered")
+    row=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,CommunityAdmin.telegram_user_id==user_id))
+    if row: row.is_active=is_admin
+    else: db.add(CommunityAdmin(community_id=community.id,telegram_user_id=user_id,is_active=is_admin))
+    await db.commit(); return {"updated":True}
+
+@app.post("/internal/observations",status_code=202)
+async def observe(payload:Observation,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+    check_internal(x_internal_secret)
+    community=await db.scalar(select(Community).where(Community.telegram_chat_id==payload.chat_id))
+    if not community:
+        community=Community(telegram_chat_id=payload.chat_id,title=payload.title,username=payload.username); db.add(community); await db.flush()
+    else: community.title=payload.title; community.username=payload.username; community.is_active=True
+    row=await db.scalar(select(CommunityAccountObservation).where(CommunityAccountObservation.community_id==community.id,
+        CommunityAccountObservation.telegram_user_id==payload.user_id))
+    if row: row.last_seen_at=datetime.now(timezone.utc)
+    else: db.add(CommunityAccountObservation(community_id=community.id,telegram_user_id=payload.user_id,source=payload.source))
+    await db.commit(); return {"recorded":True}
+
+@app.get("/internal/account/{telegram_id}")
+async def internal_lookup(telegram_id:int,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+    check_internal(x_internal_secret)
+    rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==telegram_id,Incident.status==IncidentStatus.approved))).all()
+    return {"matches":[{"reference":x.public_ref,"category":x.category.value,"summary":x.public_summary} for x in rows]}
+
+@app.get("/internal/alerts/next")
+async def next_alert(x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+    check_internal(x_internal_secret)
+    stale=datetime.now(timezone.utc)-timedelta(minutes=5)
+    item=await db.scalar(select(AlertDelivery).where(or_(AlertDelivery.state=="queued",
+        and_(AlertDelivery.state=="processing",AlertDelivery.locked_at<stale))).order_by(AlertDelivery.created_at).with_for_update(skip_locked=True))
+    if not item: return {"item":None}
+    item.state="processing"; item.locked_at=datetime.now(timezone.utc); await db.commit()
+    incident=await db.get(Incident,item.incident_id); community=await db.get(Community,item.community_id)
+    if not community or not community.is_active or (item.event_type.startswith("approved") and incident.status!=IncidentStatus.approved):
+        item.state="cancelled"; await db.commit(); return {"item":None}
+    return {"item":{"id":str(item.id),"chat_id":community.telegram_chat_id,"event_type":item.event_type,
+        "reference":incident.public_ref,"telegram_id":incident.telegram_user_id,"category":incident.category.value,
+        "summary":incident.public_summary or "Центрально подтверждённый инцидент. Уточняйте контекст у модераторов сети."}}
+
+@app.post("/internal/alerts/{delivery_id}/result")
+async def alert_result(delivery_id:uuid.UUID,success:bool,message_id:int|None=None,error:str|None=None,
+    x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+    check_internal(x_internal_secret)
+    x=await db.get(AlertDelivery,delivery_id)
+    if not x: raise HTTPException(404,"Delivery not found")
+    x.attempts+=1; x.locked_at=None
+    x.state="delivered" if success else ("failed" if x.attempts>=5 else "queued")
+    x.telegram_message_id=message_id if success else None
+    x.last_error=None if success else (error or "Telegram delivery failed")[:1000]
+    if success: x.delivered_at=datetime.now(timezone.utc)
+    await db.commit(); return {"state":x.state,"attempts":x.attempts}
+
+@app.get("/api/v1/audit")
+async def audit_log(limit:int=Query(100,ge=1,le=250),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_superadmin(actor)
+    rows=(await db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit))).all()
+    return [{"actor":x.actor_telegram_id,"action":x.action,"object_type":x.object_type,"object_id":x.object_id,
+        "details":x.details,"created_at":x.created_at} for x in rows]
