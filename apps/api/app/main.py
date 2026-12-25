@@ -361,8 +361,15 @@ async def revoke(reference:str,reason:str=Query(...,min_length=10),actor:Actor=D
 async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
     if not x: raise HTTPException(404,"Incident not found")
-    if x.submitted_by_telegram_id!=actor.telegram_id and actor.role not in {"network_moderator","senior_moderator","super_admin"}:
+    is_network_moderator = actor.role in {"network_moderator","senior_moderator","super_admin"}
+    is_submitter = x.submitted_by_telegram_id == actor.telegram_id
+    if not is_submitter and not is_network_moderator:
         raise HTTPException(403,"Not allowed to attach evidence")
+    allowed_statuses = {IncidentStatus.pending, IncidentStatus.under_review}
+    if is_network_moderator:
+        allowed_statuses.add(IncidentStatus.disputed)
+    if x.status not in allowed_statuses:
+        raise HTTPException(409,"Evidence can only be attached while an incident is pending, under review or disputed")
     current_files=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
     if current_files>=5: raise HTTPException(409,"This incident already has the maximum of five evidence files")
     await enforce_rate_limit(db,actor.telegram_id,"evidence_upload",5,86400)
@@ -389,7 +396,15 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
         raise HTTPException(503, "Evidence storage is temporarily unavailable")
     digest=hashlib.sha256(data).hexdigest()
     db.add(EvidenceMetadata(incident_id=x.id,storage_key=key,media_type=file.content_type,sha256=digest,uploaded_by_telegram_id=actor.telegram_id))
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        try:
+            await asyncio.to_thread(delete_evidence, key)
+        except Exception:
+            log.exception("Could not clean up evidence object after metadata transaction failed")
+        raise HTTPException(503,"Evidence metadata could not be saved; upload was rolled back")
     return {"uploaded":True,"sha256":digest}
 
 @app.get("/api/v1/evidence/{evidence_id}")
