@@ -12,6 +12,9 @@ if [ "${CONFIRM_RESTORE:-}" != "YES" ]; then
   exit 3
 fi
 export PGPASSWORD="$POSTGRES_PASSWORD"
-echo "Restoring $BACKUP_FILE into database blacklist on db. This overwrites existing objects."
-pg_restore --clean --if-exists --no-owner --no-privileges -h db -U blacklist -d blacklist "$BACKUP_FILE"
+PG_HOST="${PGHOST:-db}"
+PG_USER="${PGUSER:-blacklist}"
+PG_DATABASE="${PGDATABASE:-blacklist}"
+echo "Restoring $BACKUP_FILE into database $PG_DATABASE on $PG_HOST. This overwrites existing objects."
+pg_restore --clean --if-exists --no-owner --no-privileges -h "$PG_HOST" -U "$PG_USER" -d "$PG_DATABASE" "$BACKUP_FILE"
 echo "Restore command completed. Run migrations and application smoke tests before reopening traffic."
