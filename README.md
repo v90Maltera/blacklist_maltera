@@ -87,7 +87,8 @@ docker compose --profile offsite-restore run --rm backup-offsite-restore \
 Then stop all database writers and run the destructive restore helper in a one-shot backup container:
 
 ```sh
-docker compose stop api bot retention backup backup-offsite
+docker compose stop api bot retention backup
+docker compose --profile offsite-backup stop backup-offsite
 
 docker compose run --rm --no-deps -e CONFIRM_RESTORE=YES backup \
   /bin/sh /ops/restore.sh /backups/blacklist-YYYYMMDDTHHMMSSZ.dump
