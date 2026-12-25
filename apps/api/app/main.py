@@ -112,6 +112,17 @@ async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: A
     await db.commit()
     return {"reference":incident.public_ref,"status":incident.status.value}
 
+@app.get("/api/v1/my-submissions")
+async def my_submissions(limit:int=Query(50,ge=1,le=100),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    rows=(await db.scalars(select(Incident).where(Incident.submitted_by_telegram_id==actor.telegram_id)
+        .order_by(Incident.created_at.desc()).limit(limit))).all()
+    result=[]
+    for x in rows:
+        evidence_count=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
+        result.append({"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category.value,
+            "status":x.status.value,"description":x.description,"evidence_count":evidence_count,"created_at":x.created_at})
+    return result
+
 @app.get("/api/v1/incidents")
 async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=1,le=100),
                          actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
@@ -182,6 +193,31 @@ async def appeal(reference:str,payload:Appeal,actor:Actor=Depends(current_actor)
     await audit(db,actor.telegram_id,"incident.appealed","incident",x.id)
     await db.commit()
     return {"reference":reference,"status":"disputed","corrections_queued":len(recipients)}
+
+@app.post("/api/v1/incidents/{reference}/resolve-dispute")
+async def resolve_dispute(reference:str,decision:str=Query(...,pattern="^(upheld|overturned)$"),
+    reason:str=Query(...,min_length=10,max_length=1500),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_moderator(actor)
+    x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
+    if not x: raise HTTPException(404,"Incident not found")
+    if x.status!=IncidentStatus.disputed: raise HTTPException(409,"Incident is not disputed")
+    old=x.status
+    new=IncidentStatus.approved if decision=="upheld" else IncidentStatus.revoked
+    if decision=="upheld":
+        if not x.public_summary: raise HTTPException(409,"The incident has no approved public summary")
+    else:
+        recipients=(await db.scalars(select(AlertDelivery.community_id).where(
+            AlertDelivery.incident_id==x.id,AlertDelivery.state=="delivered").distinct())).all()
+        for cid in recipients:
+            db.add(AlertDelivery(incident_id=x.id,community_id=cid,
+                event_type=await delivery_event(db,x.id,cid,"revoked"),state="queued"))
+    x.status=new
+    db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,
+        previous_status=old,new_status=new,reason="Dispute resolution: "+reason))
+    await audit(db,actor.telegram_id,"incident.dispute_resolved","incident",x.id,
+        {"decision":decision,"status":new.value})
+    await db.commit()
+    return {"reference":reference,"status":new.value,"corrections_queued":decision=="overturned"}
 
 @app.post("/api/v1/incidents/{reference}/revoke")
 async def revoke(reference:str,reason:str=Query(...,min_length=10),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
