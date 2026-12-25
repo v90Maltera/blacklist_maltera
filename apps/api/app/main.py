@@ -260,6 +260,9 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
     if not x: raise HTTPException(404,"Incident not found")
     if x.submitted_by_telegram_id!=actor.telegram_id and actor.role not in {"network_moderator","senior_moderator","super_admin"}:
         raise HTTPException(403,"Not allowed to attach evidence")
+    current_files=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
+    if current_files>=5: raise HTTPException(409,"This incident already has the maximum of five evidence files")
+    await enforce_rate_limit(db,actor.telegram_id,"evidence_upload",5,86400)
     allowed={"image/jpeg":b"\xff\xd8\xff","image/png":b"\x89PNG\r\n\x1a\n","application/pdf":b"%PDF-"}
     if file.content_type not in allowed: raise HTTPException(415,"Unsupported evidence type")
     data=await file.read(settings.evidence_max_bytes+1)
