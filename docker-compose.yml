@@ -64,6 +64,7 @@ services:
       BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
     volumes:
       - ./ops/backup.sh:/ops/backup.sh:ro
+      - ./ops/restore.sh:/ops/restore.sh:ro
       - backup_data:/backups
     command: ["/bin/sh", "/ops/backup.sh"]
     depends_on:
