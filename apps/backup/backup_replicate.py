@@ -24,6 +24,8 @@ def object_key(filename: str, prefix: str) -> str:
     if Path(filename).name != filename or not filename.startswith("blacklist-") or not filename.endswith(".dump"):
         raise ValueError("Unexpected backup filename")
     clean_prefix = prefix.strip("/")
+    if any(part in {".", ".."} for part in clean_prefix.split("/")) or "\\" in clean_prefix:
+        raise ValueError("Invalid off-site backup prefix")
     return f"{clean_prefix}/{filename}" if clean_prefix else filename
 
 
@@ -40,12 +42,13 @@ def sync_file(client, path: Path, bucket: str, prefix: str, sse: str = "AES256")
         if status != 404:
             raise
 
-    client.upload_file(
-        str(path),
-        bucket,
-        key,
-        ExtraArgs={"ServerSideEncryption": sse, "Metadata": {"sha256": digest}},
-    )
+    extra_args = {"Metadata": {"sha256": digest}}
+    if sse and sse.lower() not in {"none", "off", "disabled"}:
+        extra_args["ServerSideEncryption"] = sse
+    client.upload_file(str(path), bucket, key, ExtraArgs=extra_args)
+    verified = client.head_object(Bucket=bucket, Key=key)
+    if verified.get("Metadata", {}).get("sha256") != digest:
+        raise RuntimeError(f"Off-site backup checksum metadata verification failed for {key}")
     log.info("Replicated backup: s3://%s/%s", bucket, key)
     return True
 
