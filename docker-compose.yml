@@ -39,6 +39,17 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+  retention:
+    build: ./apps/api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://blacklist:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/blacklist
+      RETENTION_RUN_INTERVAL_SECONDS: ${RETENTION_RUN_INTERVAL_SECONDS:-86400}
+    command: ["python", "-m", "app.maintenance"]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
   web:
     build:
       context: ./apps/web
