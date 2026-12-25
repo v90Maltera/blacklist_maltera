@@ -30,6 +30,8 @@
 - [x] Scope the API's RustFS identity to the evidence bucket instead of using root credentials
 - [x] Add fail-closed ClamAV malware scanning before evidence persistence
 - [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
+- [x] Add optional HTTPS S3-compatible off-site backup replication with SHA-256 verification and server-side encryption
+- [x] Add SHA-256-verified off-site dump download for disaster recovery
 - [x] Add Telegram operations notifications for permanently failed alert deliveries
 - [x] Add disposable PostgreSQL backup/restore regression drill to CI
 - [ ] Configure and validate a real external backup bucket with lifecycle retention
