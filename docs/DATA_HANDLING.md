@@ -24,7 +24,7 @@ Observations begin only after the bot is installed and only from Telegram update
 ## Access boundaries
 
 - Community administrators and moderators manage only communities where they are authorized.
-- Network moderators and senior moderators review central incidents and access private evidence as required for case review.
+- Network moderators and senior moderators review central incidents and access private evidence as required for case review. A report submitter cannot review their own incident, and a privacy requester cannot approve or reject their own request.
 - Super administrators manage network roles and access the central audit log.
 - The API uses Telegram WebApp \`initData\` verification for user sessions and a separate internal secret for bot/worker endpoints.
 - Evidence is not public. The API uses a bucket-scoped storage identity; the root storage credentials are reserved for initialization.
