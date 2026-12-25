@@ -61,7 +61,7 @@ export default function Home() {
     ]);
     if(!meRes.ok||!statsRes.ok)throw new Error('Не удалось подключиться к API');
     const me=await meRes.json();setRole(me.role);setStats(await statsRes.json());
-    if(communityRes.ok){const c=await communityRes.json();setCommunities(c);if(c.length&&!communityId)setCommunityId(String(c[0].chat_id))}
+    if(communityRes.ok){const c=await communityRes.json();setCommunities(c);if(c.length&&!communityId){const active=c.find((x:Community)=>x.network_enabled);if(active)setCommunityId(String(active.chat_id))}}
     if(mineRes.ok)setMine(await mineRes.json());
     if(me.role==='super_admin'){
       const [rolesRes,auditRes]=await Promise.all([
@@ -209,7 +209,7 @@ export default function Home() {
 
     <section className="panel"><div className="panel-title"><div><h2><FileText/> Мои заявки</h2><p>История обращений и возможность оспорить запись.</p></div><button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть':'Новая заявка'}</button></div>
       {showSubmit&&<form className="form-grid" onSubmit={submitIncident}>
-        <label>Сообщество<select value={communityId} onChange={e=>setCommunityId(e.target.value)} required><option value="">Выберите группу</option>{communities.map(c=><option key={c.id} value={c.chat_id}>{c.title}</option>)}</select></label>
+        <label>Сообщество<select value={communityId} onChange={e=>setCommunityId(e.target.value)} required><option value="">Выберите группу</option>{communities.filter(c=>c.network_enabled).map(c=><option key={c.id} value={c.chat_id}>{c.title}</option>)}</select></label>
         <label>Telegram ID аккаунта<input value={targetId} onChange={e=>setTargetId(e.target.value.replace(/\D/g,''))} inputMode="numeric" minLength={4} maxLength={15} required placeholder="Например, 123456789"/></label>
         <label>Категория<select value={category} onChange={e=>setCategory(e.target.value)}>{CATEGORIES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
         <label className="wide">Описание инцидента<textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={30} maxLength={3000} required placeholder="Опишите проверяемые факты, контекст и обстоятельства (от 30 символов)."/></label>
