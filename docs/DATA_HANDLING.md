@@ -26,14 +26,14 @@ Observations begin only after the bot is installed and only from Telegram update
 - Community administrators and moderators manage only communities where they are authorized.
 - Network moderators and senior moderators review central incidents and access private evidence as required for case review. A report submitter cannot review, resolve, or revoke their own incident, and a privacy requester cannot approve or reject their own request.
 - Super administrators manage network roles and access the central audit log.
-- The API uses Telegram WebApp \`initData\` verification for user sessions and a separate internal secret for bot/worker endpoints.
+- The API uses Telegram WebApp `initData` verification for user sessions and a separate internal secret for bot/worker endpoints.
 - Evidence is not public. The API uses a bucket-scoped storage identity; the root storage credentials are reserved for initialization.
 - The service has no public accusation wall, public comments, crowd voting or public evidence gallery.
 
 ## Security controls
 
 - Evidence uploads are scanned by ClamAV before persistence. Uploads fail closed if the scanner is unavailable.
-- New evidence payloads are Fernet-encrypted in the API before local or S3-compatible persistence. The same \`EVIDENCE_ENCRYPTION_KEY\` must be configured on every API instance and backed up separately. Loss of the key makes newly encrypted evidence unrecoverable.
+- New evidence payloads are Fernet-encrypted in the API before local or S3-compatible persistence. The same `EVIDENCE_ENCRYPTION_KEY` must be configured on every API instance and backed up separately. Loss of the key makes newly encrypted evidence unrecoverable.
 - Objects written before application encryption was introduced remain readable as legacy plaintext until the resumable key-rotation script is run; that script encrypts legacy objects as well as rotating old Fernet keys.
 - S3-compatible storage is private; the API uses a dedicated bucket-scoped identity.
 - API and internal responses disable HTTP caching. Audit events record moderation and operational actions.
@@ -45,9 +45,9 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 
 | Data | Current behavior |
 |---|---|
-| Community account observations | Purged after 365 days without a new observation (\`OBSERVATION_RETENTION_DAYS\`) |
-| Rate-limit events | Purged after 30 days (\`RATE_LIMIT_RETENTION_DAYS\`) |
-| Evidence attached to rejected or revoked incidents | Purged after 365 days (\`EVIDENCE_RETENTION_DAYS\`), unless active alert delivery is pending |
+| Community account observations | Purged after 365 days without a new observation (`OBSERVATION_RETENTION_DAYS`) |
+| Rate-limit events | Purged after 30 days (`RATE_LIMIT_RETENTION_DAYS`) |
+| Evidence attached to rejected or revoked incidents | Purged after 365 days (`EVIDENCE_RETENTION_DAYS`), unless active alert delivery is pending |
 | Evidence attached to pending, under-review, disputed or approved incidents | Retained; no automatic purge rule currently applies |
 | Incident decisions and review history | Retained |
 | Alert delivery history | Retained to support corrections, revocations and auditability |
@@ -63,6 +63,14 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 - **Approval currently records a decision only. It does not execute deletion or anonymization.** A verified deletion policy must define how to treat approved incident evidence, target identifiers, delivery records, audit trails, backups, legal holds and previously notified communities before execution is implemented.
 - Other reviewers' private notes are excluded from a user's export.
 - Corrections and revocations are delivered to communities that received the original alert; they are not suppressed by a community's network disconnect.
+
+## Related policy and operations drafts
+
+- `docs/PRIVACY_NOTICE_DRAFT.md` — user-facing privacy notice draft; not publishable until completed and legally reviewed.
+- `docs/TERMS_DRAFT.md` — terms draft; not a contract until completed and legally reviewed.
+- `docs/MODERATION_POLICY.md` — internal moderation and correction standards.
+- `docs/INCIDENT_RESPONSE.md` — security incident response procedure.
+- `docs/PRODUCTION_READINESS.md` — remaining operator and production gates.
 
 ## Decisions required before production
 
