@@ -283,11 +283,20 @@ async def details(reference:str,actor:Actor=Depends(current_actor),db:AsyncSessi
     if not x: raise HTTPException(404,"Incident not found")
     ev=(await db.scalars(select(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id).order_by(EvidenceMetadata.created_at.asc()))).all()
     decisions=(await db.scalars(select(ReviewDecision).where(ReviewDecision.incident_id==x.id).order_by(ReviewDecision.created_at.asc(),ReviewDecision.id.asc()))).all()
+    delivery_rows=(await db.execute(select(AlertDelivery,Community).join(Community,Community.id==AlertDelivery.community_id)
+        .where(AlertDelivery.incident_id==x.id)
+        .order_by(AlertDelivery.created_at.desc(),AlertDelivery.id.desc()).limit(100))).all()
+    delivery_total=await db.scalar(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.incident_id==x.id)) or 0
     return {"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category.value,"status":x.status.value,
         "description":x.description,"public_summary":x.public_summary,
         "evidence":[{"id":str(e.id),"media_type":e.media_type,"sha256":e.sha256,"created_at":e.created_at} for e in ev],
         "review_history":[{"moderator_telegram_id":d.moderator_telegram_id,"previous_status":d.previous_status.value,
-            "new_status":d.new_status.value,"reason":d.reason,"created_at":d.created_at} for d in decisions]}
+            "new_status":d.new_status.value,"reason":d.reason,"created_at":d.created_at} for d in decisions],
+        "delivery_history":[{"id":str(d.id),"community_title":community.title,"community_username":community.username,
+            "event_type":d.event_type,"state":d.state,"attempts":d.attempts,"last_error":d.last_error,
+            "telegram_message_id":d.telegram_message_id,"created_at":d.created_at,"delivered_at":d.delivered_at}
+            for d,community in delivery_rows],
+        "delivery_history_total":delivery_total}
 
 @app.post("/api/v1/incidents/{reference}/review")
 async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
