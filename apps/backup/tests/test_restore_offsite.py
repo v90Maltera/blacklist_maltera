@@ -49,5 +49,5 @@ def test_offsite_restore_rejects_unexpected_object_key(tmp_path, monkeypatch):
     monkeypatch.setenv("OFFSITE_S3_BUCKET", "private-backups")
     monkeypatch.setenv("OFFSITE_S3_PREFIX", "daily")
     monkeypatch.setenv("BACKUP_DIR", str(tmp_path))
-    with pytest.raises(ValueError, match="exact configured object key"):
+    with pytest.raises(ValueError, match="valid backup filename"):
         download_backup("../secrets.dump")
