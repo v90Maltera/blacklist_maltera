@@ -90,7 +90,7 @@ jobs:
       - name: Remove CI backup files
         if: always()
         run: sudo rm -rf .ci-backups
-  minio-integration:
+  rustfs-integration:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,29 +99,32 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
         working-directory: apps/api
-      - name: Start MinIO and create a bucket-scoped API identity
+      - name: Start RustFS and create a bucket-scoped API identity
         env:
-          MINIO_ROOT_USER: blacklist-root-ci
-          MINIO_ROOT_PASSWORD: ci-minio-root-secret
-          MINIO_APP_USER: blacklist-api-ci
-          MINIO_APP_PASSWORD: ci-minio-app-secret
+          RUSTFS_ROOT_USER: blacklist-root-ci
+          RUSTFS_ROOT_PASSWORD: ci-rustfs-root-secret
+          RUSTFS_APP_USER: blacklist-api-ci
+          RUSTFS_APP_PASSWORD: ci-rustfs-app-secret
         run: |
-          docker run -d --name blacklist-minio -p 9000:9000 \
-            -e MINIO_ROOT_USER="$MINIO_ROOT_USER" \
-            -e MINIO_ROOT_PASSWORD="$MINIO_ROOT_PASSWORD" \
-            minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          docker run -d --name blacklist-rustfs -p 9000:9000 -p 9001:9001 \
+            -e RUSTFS_ACCESS_KEY="$RUSTFS_ROOT_USER" \
+            -e RUSTFS_SECRET_KEY="$RUSTFS_ROOT_PASSWORD" \
+            -e RUSTFS_ADDRESS=":9000" \
+            -e RUSTFS_CONSOLE_ADDRESS=":9001" \
+            -e RUSTFS_CONSOLE_ENABLE=true \
+            rustfs/rustfs:1.0.1 /data
           docker run --rm --network host -v "$PWD:/workspace" -w /workspace \
-            -e MINIO_ROOT_USER="$MINIO_ROOT_USER" \
-            -e MINIO_ROOT_PASSWORD="$MINIO_ROOT_PASSWORD" \
-            -e MINIO_APP_USER="$MINIO_APP_USER" \
-            -e MINIO_APP_PASSWORD="$MINIO_APP_PASSWORD" \
-            minio/mc:RELEASE.2025-04-16T18-13-26Z sh -ec '
-              until mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"; do sleep 2; done
-              mc mb --ignore-existing local/blacklist-evidence
-              mc anonymous set none local/blacklist-evidence
-              mc admin policy create local blacklist-evidence-rw /workspace/ops/minio-evidence-policy.json
-              mc admin user add local "$MINIO_APP_USER" "$MINIO_APP_PASSWORD"
-              mc admin policy attach local blacklist-evidence-rw --user "$MINIO_APP_USER"
+            --entrypoint /bin/sh \
+            -e RUSTFS_ROOT_USER="$RUSTFS_ROOT_USER" \
+            -e RUSTFS_ROOT_PASSWORD="$RUSTFS_ROOT_PASSWORD" \
+            -e RUSTFS_APP_USER="$RUSTFS_APP_USER" \
+            -e RUSTFS_APP_PASSWORD="$RUSTFS_APP_PASSWORD" \
+            rustfs/rc:latest -ec '
+              until rc alias set local http://127.0.0.1:9000 "$RUSTFS_ROOT_USER" "$RUSTFS_ROOT_PASSWORD"; do sleep 2; done
+              rc mb --ignore-existing local/blacklist-evidence
+              rc admin policy info local/ blacklist-evidence-rw >/dev/null 2>&1 || rc admin policy create local/ blacklist-evidence-rw /workspace/ops/evidence-bucket-policy.json
+              rc admin user info local/ "$RUSTFS_APP_USER" >/dev/null 2>&1 || rc admin user add local/ "$RUSTFS_APP_USER" "$RUSTFS_APP_PASSWORD"
+              rc admin policy attach local/ blacklist-evidence-rw --user "$RUSTFS_APP_USER"
             '
       - name: Test encrypted S3 roundtrip using the restricted identity
         env:
@@ -130,13 +133,13 @@ jobs:
           EVIDENCE_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
           S3_ENDPOINT_URL: http://127.0.0.1:9000
           S3_ACCESS_KEY_ID: blacklist-api-ci
-          S3_SECRET_ACCESS_KEY: ci-minio-app-secret
+          S3_SECRET_ACCESS_KEY: ci-rustfs-app-secret
           S3_BUCKET: blacklist-evidence
           S3_REGION: us-east-1
         run: python apps/api/scripts/s3_storage_smoke.py
-      - name: Remove MinIO container
+      - name: Remove RustFS container
         if: always()
-        run: docker rm -f blacklist-minio || true
+        run: docker rm -f blacklist-rustfs || true
   compose-check:
     runs-on: ubuntu-latest
     steps:
