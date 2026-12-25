@@ -13,7 +13,7 @@
 - [x] Moderator workspace: incident queue, private evidence review, approval/rejection and dispute resolution
 - [x] Community-admin incident submission, evidence upload and submitter history
 - [x] Submitter appeal flow and community correction notifications
-- [ ] Add rate limits and anti-abuse controls to report, lookup and appeal endpoints
+- [x] Add persistent rate limits for submissions, ID lookups, appeals and evidence uploads; cap evidence at five files per incident
 - [ ] Add retention schedules, user data export/deletion and community disconnect
 - [ ] Add signed webhook deployment and operational health checks
 - [ ] Move evidence to private S3-compatible object storage with malware scanning
