@@ -64,7 +64,7 @@ Python schema/auth tests and TSX syntax checks were run in the authoring environ
 - `/internal/metrics` requires `X-Internal-Secret` and returns operational counters.
 - Compose starts a daily PostgreSQL backup worker. Dumps are stored in the `backup_data` volume and rotated after `BACKUP_RETENTION_DAYS` (default 14). This local volume is not an off-site backup; copy dumps to independent storage and perform a production-like staging restore drill before production. CI also runs a disposable PostgreSQL backup/restore regression test against the actual helper scripts.
 - The retention worker runs the evidence cleanup endpoint daily; configure `EVIDENCE_RETENTION_DAYS` and `RETENTION_RUN_INTERVAL_SECONDS`. Failed object deletions retain their database metadata and are retried on the next run.
-- Evidence uploads are streamed to the ClamAV service before persistence. The API rejects detected malware and fails closed with HTTP 503 when scanning is unavailable. Keep the ClamAV signature database current and validate EICAR rejection in staging. Configure `CLAMAV_TIMEOUT_SECONDS` if needed.
+- Evidence uploads are streamed to the ClamAV service before persistence. Submitters can add evidence only while an incident is pending or under review; network moderators can also add it during a dispute. Failed database metadata writes trigger best-effort object cleanup. The API rejects detected malware and fails closed with HTTP 503 when scanning is unavailable. Keep the ClamAV signature database current and validate EICAR rejection in staging. Configure `CLAMAV_TIMEOUT_SECONDS` if needed.
 
 
 ## Telegram webhook mode
@@ -84,3 +84,6 @@ docker compose up -d api bot retention
 ```
 
 The helper refuses to run without `CONFIRM_RESTORE=YES`. After restore, inspect API logs and verify `/health/ready` before reopening traffic. CI tests the helper scripts against a disposable PostgreSQL service; a production-like staging restore drill with real deployment configuration is still required before production.
+
+
+- Correction and revocation notices are not blocked by a community's network disconnect. If the bot is removed, undeliverable correction events are retried when the bot is added back; ordinary new approval alerts remain suppressed while disconnected.
