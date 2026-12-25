@@ -52,7 +52,7 @@ API docs: http://localhost:8000/docs
 - The bot cannot backfill historical group members.
 
 ## Production blockers
-Malware scanning, off-host backup replication and restore drills, formal privacy/terms publication, full deletion-request execution policy, penetration testing, and independent legal review remain required before accepting real reports at scale. Local MinIO object storage, scheduled retention, dashboard moderation, webhook mode, operational metrics, failure alerts, and local database backups are implemented; these are not substitutes for production validation.
+ClamAV scanning is integrated and fails closed when the scanner is unavailable; its signature-update health, EICAR rejection and recovery still need staging validation. Off-host backup replication and restore drills, formal privacy/terms publication, full deletion-request execution policy, penetration testing, and independent legal review remain required before accepting real reports at scale. Local MinIO object storage, scheduled retention, dashboard moderation, webhook mode, operational metrics, failure alerts, and local database backups are implemented; these are not substitutes for production validation.
 
 ## Validation
 Python schema/auth tests and TSX syntax checks were run in the authoring environment. Full Next.js install/build and Docker Compose startup were not run because npm network access and Docker were unavailable.
@@ -63,7 +63,8 @@ Python schema/auth tests and TSX syntax checks were run in the authoring environ
 - `/health` is a liveness check; `/health/ready` verifies database readiness.
 - `/internal/metrics` requires `X-Internal-Secret` and returns operational counters.
 - Compose starts a daily PostgreSQL backup worker. Dumps are stored in the `backup_data` volume and rotated after `BACKUP_RETENTION_DAYS` (default 14). This local volume is not an off-site backup; copy dumps to independent storage and perform restore drills before production.
-- The retention worker runs the evidence cleanup endpoint daily; configure `EVIDENCE_RETENTION_DAYS` and `RETENTION_RUN_INTERVAL_SECONDS`.
+- The retention worker runs the evidence cleanup endpoint daily; configure `EVIDENCE_RETENTION_DAYS` and `RETENTION_RUN_INTERVAL_SECONDS`. Failed object deletions retain their database metadata and are retried on the next run.
+- Evidence uploads are streamed to the ClamAV service before persistence. The API rejects detected malware and fails closed with HTTP 503 when scanning is unavailable. Keep the ClamAV signature database current and validate EICAR rejection in staging. Configure `CLAMAV_TIMEOUT_SECONDS` if needed.
 
 
 ## Telegram webhook mode
