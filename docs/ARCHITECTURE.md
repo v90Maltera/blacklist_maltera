@@ -16,3 +16,5 @@ The initial release is intentionally a single API + bot + web deployment. For pr
 - `backup` service runs scheduled PostgreSQL custom-format dumps into the persistent `backup_data` volume and rotates old files by `BACKUP_RETENTION_DAYS`. Backups must be copied off-host and restore-tested before production use.
 
 - Webhook mode is enabled with `BOT_MODE=webhook`, a public HTTPS `WEBHOOK_BASE_URL`, a Telegram-safe `WEBHOOK_SECRET`, and a TLS-terminating reverse proxy forwarding `WEBHOOK_PATH` to bot port 8081. Polling remains the default for local development.
+
+- Bot operations alerts: after the delivery queue exhausts retries, the bot sends a failure notice to comma-separated `OPS_ALERT_CHAT_IDS`. Configure these Telegram accounts to have started the bot and be authorized to receive operational alerts.
