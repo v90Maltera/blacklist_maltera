@@ -6,13 +6,13 @@
 
 BLACKLIST NETWORK helps participating Telegram communities exchange narrowly scoped, moderator-reviewed incident alerts. It does not scan all Telegram chats, retrieve full member lists, or establish a person's real-world identity. Telegram IDs identify Telegram accounts only and are not proof of identity, intent, or guilt.
 
-Observations begin only after the bot is installed and only from Telegram updates the bot can receive. Coverage is therefore incomplete and time-bounded.
+Observations begin only after the bot is installed and only from Telegram updates the bot can receive. Observation rows store Telegram IDs and timestamps, not usernames or display names. Coverage is therefore incomplete and time-bounded.
 
 ## Data categories and sources
 
 | Data | Source | Operational purpose |
 |---|---|---|
-| Telegram user ID, username and display name when available | Telegram updates and community submissions | Identify an account involved in an incident or observed in a participating community |
+| Telegram user ID | Telegram updates and community submissions | Identify an account involved in an incident or observed in a participating community |
 | Community chat ID, title, username and bot/admin state | Telegram bot membership/admin updates | Route alerts and enforce community-level permissions |
 | First/last observation timestamps and event source | Accessible Telegram message/member updates | Record that an account was observed in a participating community |
 | Incident category, description, public summary, status and submitter ID | Community admin/moderator submission and central review | Review and distribute approved incident notices |
@@ -58,7 +58,7 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 
 ## User rights workflow and known limitation
 
-- A user can request an export of data associated with their Telegram account.
+- A user can request an export of data associated with their Telegram account. The current export includes incident records involving the account, its community observations, privacy requests and review actions initiated by that account; evidence file bytes, other reviewers' private notes, delivery history and central audit logs are excluded.
 - A user can submit a deletion request and authorized network moderators can approve or reject the request.
 - **Approval currently records a decision only. It does not execute deletion or anonymization.** A verified deletion policy must define how to treat approved incident evidence, target identifiers, delivery records, audit trails, backups, legal holds and previously notified communities before execution is implemented.
 - Other reviewers' private notes are excluded from a user's export.
