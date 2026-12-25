@@ -30,6 +30,8 @@ def test_object_key_rejects_unexpected_names():
         object_key("../secrets.dump", "backups")
     with pytest.raises(ValueError):
         object_key("other.dump", "backups")
+    with pytest.raises(ValueError):
+        object_key("blacklist-valid.dump", "../escape")
 
 
 def test_sync_uploads_with_server_side_encryption_and_skips_unchanged(tmp_path):
@@ -55,3 +57,10 @@ def test_sync_reuploads_when_local_backup_changes(tmp_path):
     path.write_bytes(b"second")
     assert sync_file(client, path, "private-backups", "", "AES256") is True
     assert len(client.uploads) == 2
+
+def test_sync_can_use_provider_managed_encryption(tmp_path):
+    path = Path(tmp_path) / "blacklist-20261225T000000Z.dump"
+    path.write_bytes(b"provider encrypted at rest")
+    client = FakeS3()
+    assert sync_file(client, path, "private-backups", "", "none") is True
+    assert "ServerSideEncryption" not in client.uploads[0][3]
