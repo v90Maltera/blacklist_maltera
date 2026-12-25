@@ -14,7 +14,8 @@
 - [x] Community-admin incident submission, evidence upload and submitter history
 - [x] Submitter appeal flow and community correction notifications
 - [x] Add persistent rate limits for submissions, ID lookups, appeals and evidence uploads; cap evidence at five files per incident
-- [ ] Add retention schedules, user data export/deletion and community disconnect
+- [x] Add live moderator role assignment/revocation, community settings and disconnect controls
+- [ ] Add retention schedules and user data export/deletion
 - [ ] Add signed webhook deployment and operational health checks
 - [ ] Move evidence to private S3-compatible object storage with malware scanning
 - [ ] Add metrics, alerting, backup automation and restore drills
