@@ -79,7 +79,7 @@ Polling is the default for local development. For production, set `BOT_MODE=webh
 
 ### Restore a dump from off-site S3 storage
 
-Download and verify a named dump into the shared backup volume:
+Download a named dump into the shared backup volume; the helper streams the payload and verifies its SHA-256 metadata before making the file available for restore:
 
 ```sh
 docker compose --profile offsite-restore run --rm backup-offsite-restore \
