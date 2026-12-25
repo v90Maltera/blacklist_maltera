@@ -23,6 +23,7 @@
 - [x] Restrict evidence uploads by incident state and clean up objects after failed metadata writes
 - [x] Move evidence to private S3-compatible object storage (RustFS default; external S3-compatible endpoints supported)
 - [x] Encrypt evidence payloads with an application-managed Fernet key before local or S3 persistence
+- [ ] Add a documented, tested evidence encryption key-rotation procedure
 - [x] Add a checksum-verified, non-destructive migration path for legacy MinIO/S3 evidence objects
 - [x] Scope the API's RustFS identity to the evidence bucket instead of using root credentials
 - [x] Add fail-closed ClamAV malware scanning before evidence persistence
