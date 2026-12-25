@@ -76,11 +76,11 @@ Enforce a request-body limit slightly above `EVIDENCE_MAX_BYTES` (default 12 MB)
 ## 4. Validate readiness and evidence handling
 
 ```sh
-curl --fail http://127.0.0.1:8000/health/ready
-docker compose exec -T api python scripts/s3_storage_smoke.py
-docker compose exec -T api python scripts/clamav_smoke.py
+sh ops/staging-smoke.sh
 docker compose logs --tail=200 api bot clamav rustfs
 ```
+
+The smoke script checks database readiness, encrypted S3 evidence roundtrip, ClamAV clean-file acceptance/EICAR rejection and current Compose service status. It does not verify Telegram delivery, external backup restore or encryption-key recovery; perform those drills separately.
 
 Confirm ClamAV has completed signature initialization and that signature updates continue to work. The clean/EICAR smoke test confirms basic scanner connectivity and detection; it does not prove signature freshness or resilience under load.
 
