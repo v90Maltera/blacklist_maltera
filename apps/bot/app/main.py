@@ -1,0 +1,134 @@
+"""BLACKLIST NETWORK Telegram observer and alert delivery worker."""
+import asyncio
+import logging
+import os
+
+import aiohttp
+from aiogram import Bot, Dispatcher, F
+from aiogram.enums import ChatType
+from aiogram.filters import CommandStart
+from aiogram.types import Message, ChatMemberUpdated, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("blacklist-bot")
+API_URL = os.getenv("API_URL", "http://api:8000").rstrip("/")
+INTERNAL_SECRET = os.getenv("BOT_INTERNAL_SECRET", "")
+
+
+async def main() -> None:
+    token = os.getenv("BOT_TOKEN")
+    if not token:
+        raise RuntimeError("BOT_TOKEN is not configured")
+    if not INTERNAL_SECRET:
+        raise RuntimeError("BOT_INTERNAL_SECRET is not configured")
+    bot = Bot(token=token)
+    dp = Dispatcher()
+    timeout = aiohttp.ClientTimeout(total=12)
+    session = aiohttp.ClientSession(timeout=timeout, headers={"X-Internal-Secret": INTERNAL_SECRET})
+
+    async def api(method: str, path: str, **kwargs):
+        async with session.request(method, f"{API_URL}{path}", **kwargs) as response:
+            if response.status >= 400:
+                body = await response.text()
+                raise RuntimeError(f"API {response.status}: {body[:300]}")
+            return await response.json()
+
+    async def register_chat(chat):
+        if chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
+            return
+        await api("POST", "/internal/communities", params={"chat_id": chat.id, "title": chat.title or "Telegram community", "username": chat.username})
+
+    async def observe(message: Message, source: str):
+        if not message.from_user or message.from_user.is_bot or message.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
+            return
+        await register_chat(message.chat)
+        await api("POST", "/internal/observations", json={"chat_id": message.chat.id, "title": message.chat.title or "Telegram community",
+            "username": message.chat.username, "user_id": message.from_user.id, "source": source})
+
+    @dp.message(CommandStart())
+    async def start(message: Message):
+        webapp_url = os.getenv("WEBAPP_URL", "")
+        keyboard = None
+        if webapp_url.startswith("https://"):
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Открыть Network Console", web_app=WebAppInfo(url=webapp_url))]])
+        await message.answer("💜 BLACKLIST NETWORK\n\nСеть предупреждений для подключённых сообществ. Проверка касается Telegram-аккаунта, а не личности человека. Отсутствие совпадений не гарантирует безопасность.", reply_markup=keyboard)
+
+    @dp.message(F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP}))
+    async def track_message(message: Message):
+        try:
+            await observe(message, "group_message")
+        except Exception:
+            log.exception("Could not record group observation")
+
+    @dp.my_chat_member()
+    async def bot_added(event: ChatMemberUpdated):
+        try:
+            await register_chat(event.chat)
+            if event.new_chat_member.status in {"left", "kicked"}:
+                await api("POST", "/internal/communities/deactivate", params={"chat_id": event.chat.id})
+            else:
+                admins = await bot.get_chat_administrators(event.chat.id)
+                for admin in admins:
+                    if not admin.user.is_bot:
+                        await api("POST", "/internal/community-admins", params={"chat_id": event.chat.id,
+                            "user_id": admin.user.id, "is_admin": True})
+        except Exception:
+            log.exception("Could not register bot community status")
+
+    @dp.chat_member()
+    async def track_member(event: ChatMemberUpdated):
+        try:
+            await register_chat(event.chat)
+            user = event.new_chat_member.user
+            if not user.is_bot:
+                await api("POST", "/internal/observations", json={"chat_id": event.chat.id, "title": event.chat.title or "Telegram community",
+                    "username": event.chat.username, "user_id": user.id, "source": "chat_member_update"})
+                member_status = event.new_chat_member.status
+                await api("POST", "/internal/community-admins", params={"chat_id": event.chat.id, "user_id": user.id,
+                    "is_admin": member_status in {"administrator", "creator"}})
+                if event.old_chat_member.status in {"left", "kicked"} and member_status in {"member", "administrator", "creator"}:
+                    result = await api("GET", f"/internal/account/{user.id}")
+                    for match in result.get("matches", []):
+                        await bot.send_message(event.chat.id,
+                            f"⚠️ BLACKLIST NETWORK — подтверждённая запись сети\n\n"
+                            f"Аккаунт ID: {user.id}\nКатегория: {match['category']}\n"
+                            f"Инцидент: {match['reference']}\nКратко: {match['summary'] or 'Центрально подтверждённый инцидент.'}\n\n"
+                            "Это предупреждение относится к Telegram-аккаунту. Решение о действиях принимает администрация сообщества.")
+        except Exception:
+            log.exception("Could not process chat member update")
+
+    async def delivery_worker():
+        while True:
+            try:
+                result = await api("GET", "/internal/alerts/next")
+                item = result.get("item")
+                if not item:
+                    await asyncio.sleep(2)
+                    continue
+                try:
+                    if item["event_type"].startswith("approved"):
+                        text = (f"⚠️ BLACKLIST NETWORK — проверенное предупреждение\n\nАккаунт ID: {item['telegram_id']}\n"
+                                f"Категория: {item['category']}\nИнцидент: {item['reference']}\nКраткое описание: {item['summary']}\n\n"
+                                "Информация относится к Telegram-аккаунту, а не к установленной личности. Проверяйте контекст перед решениями.")
+                    else:
+                        label = "ОБНОВЛЕНИЕ: ИНЦИДЕНТ ОСПАРИВАЕТСЯ" if item["event_type"].startswith("disputed") else "ОТЗЫВ ЗАПИСИ"
+                        text = f"ℹ️ BLACKLIST NETWORK — {label}\n\nЗапись {item['reference']} по аккаунту ID {item['telegram_id']} больше не должна трактоваться как действующее подтверждённое предупреждение."
+                    sent = await bot.send_message(item["chat_id"], text, disable_web_page_preview=True)
+                    await api("POST", f"/internal/alerts/{item['id']}/result", params={"success": True, "message_id": sent.message_id})
+                except Exception as exc:
+                    await api("POST", f"/internal/alerts/{item['id']}/result", params={"success": False, "error": str(exc)[:500]})
+            except Exception:
+                log.exception("Alert worker failure")
+                await asyncio.sleep(5)
+
+    worker = asyncio.create_task(delivery_worker())
+    try:
+        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    finally:
+        worker.cancel()
+        await session.close()
+        await bot.session.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
