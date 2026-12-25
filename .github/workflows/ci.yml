@@ -85,7 +85,7 @@ jobs:
             '
       - name: Remove CI backup files
         if: always()
-        run: rm -rf .ci-backups
+        run: sudo rm -rf .ci-backups
   compose-check:
     runs-on: ubuntu-latest
     steps:
