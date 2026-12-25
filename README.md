@@ -77,6 +77,8 @@ Polling is the default for local development. For production, set `BOT_MODE=webh
 
 ### Rotate the evidence encryption key
 
+Before rotating, take a fresh PostgreSQL backup and a snapshot/backup of the evidence bucket or local evidence volume.
+
 1. Generate a new Fernet key and back it up securely.
 2. Set `EVIDENCE_ENCRYPTION_KEY` to the new primary key and `EVIDENCE_ENCRYPTION_KEYS` to a comma-separated list of the old key(s) in every API instance.
 3. Restart all API instances with both new and old keys configured. Stop the retention worker while rotating:
