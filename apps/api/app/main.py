@@ -125,6 +125,8 @@ async def update_community_settings(community_id:uuid.UUID,payload:CommunitySett
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
     if not admin and actor.role!="super_admin": raise HTTPException(403,"Community administrator access required")
     changes=payload.model_dump(exclude_unset=True)
+    if any(value is None for value in changes.values()):
+        raise HTTPException(422,"Community settings cannot be null")
     for key,value in changes.items(): setattr(community,key,value)
     await audit(db,actor.telegram_id,"community.settings_updated","community",community.id,changes)
     await db.commit()
