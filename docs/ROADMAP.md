@@ -18,6 +18,8 @@
 - [x] Add account data export, deletion-request review workflow and evidence retention purge endpoint (cron-triggered)
 - [x] Add scheduled evidence retention worker and privacy controls to the dashboard
 - [x] Add Telegram webhook mode with secret-token validation and database readiness checks
+- [x] Preserve correction delivery across community disconnects and requeue corrections when the bot is re-added
+- [x] Restrict evidence uploads by incident state and clean up objects after failed metadata writes
 - [x] Move evidence to private S3-compatible object storage (MinIO default; external S3-compatible endpoints supported)
 - [x] Add fail-closed ClamAV malware scanning before evidence persistence
 - [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
