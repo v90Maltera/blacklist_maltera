@@ -84,9 +84,10 @@ docker compose --profile offsite-restore run --rm backup-offsite-restore \
   python -u restore_offsite.py --key blacklist-YYYYMMDDTHHMMSSZ.dump
 ```
 
-Then stop all database writers and run the destructive restore helper in a one-shot backup container:
+First take a fresh snapshot of the current database, then stop all database writers and run the destructive restore helper in a one-shot backup container:
 
 ```sh
+docker compose exec backup sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; pg_dump -h db -U blacklist -d blacklist -Fc -f /backups/pre-offsite-restore.dump'
 docker compose stop api bot retention backup
 docker compose --profile offsite-backup stop backup-offsite
 
