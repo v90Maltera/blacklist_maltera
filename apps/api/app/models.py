@@ -45,7 +45,10 @@ class Community(Base):
 
 class CommunityAccountObservation(Base):
     __tablename__ = "community_account_observations"
-    __table_args__ = (UniqueConstraint("community_id", "telegram_user_id", name="uq_observation_community_user"),)
+    __table_args__ = (
+        UniqueConstraint("community_id", "telegram_user_id", name="uq_observation_community_user"),
+        Index("ix_observation_last_seen_at", "last_seen_at"),
+    )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     community_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("communities.id", ondelete="CASCADE"), index=True)
     telegram_user_id: Mapped[int] = mapped_column(BigInteger, index=True)
@@ -73,6 +76,7 @@ class Incident(Base):
 
 class EvidenceMetadata(Base):
     __tablename__ = "evidence_metadata"
+    __table_args__ = (Index("ix_evidence_created_at", "created_at"),)
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     incident_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), index=True)
     storage_key: Mapped[str] = mapped_column(String(512), unique=True)
@@ -132,7 +136,10 @@ class CommunityAdmin(Base):
 
 class RateLimitEvent(Base):
     __tablename__ = "rate_limit_events"
-    __table_args__ = (Index("ix_rate_limit_actor_action_created", "actor_telegram_id", "action", "created_at"),)
+    __table_args__ = (
+        Index("ix_rate_limit_actor_action_created", "actor_telegram_id", "action", "created_at"),
+        Index("ix_rate_limit_created_at", "created_at"),
+    )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     actor_telegram_id: Mapped[int] = mapped_column(BigInteger, index=True)
     action: Mapped[str] = mapped_column(String(32), index=True)
