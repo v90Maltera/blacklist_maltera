@@ -1,6 +1,7 @@
 """BLACKLIST NETWORK API: incident intake, central review, observations and alerts."""
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
+import asyncio
 import hashlib
 import logging
 import os
@@ -9,13 +10,14 @@ import uuid
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_, and_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import Actor, current_actor, require_network_moderator, require_superadmin
 from .db import SessionLocal, engine, settings
+from .storage import delete_evidence, get_evidence, put_evidence
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, Incident,
     IncidentCategory, IncidentStatus, EvidenceMetadata, ReviewDecision,
@@ -368,10 +370,12 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
     data=await file.read(settings.evidence_max_bytes+1)
     if not data or len(data)>settings.evidence_max_bytes or not data.startswith(allowed[file.content_type]):
         raise HTTPException(415,"Evidence is invalid or exceeds the size limit")
-    os.makedirs(settings.evidence_storage_path,mode=0o700,exist_ok=True)
-    key=uuid.uuid4().hex+".bin"; path=os.path.join(settings.evidence_storage_path,key)
-    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-    with os.fdopen(fd,"wb") as out: out.write(data)
+    key=uuid.uuid4().hex+".bin"
+    try:
+        await asyncio.to_thread(put_evidence, key, data, file.content_type)
+    except Exception:
+        log.exception("Evidence storage upload failed")
+        raise HTTPException(503, "Evidence storage is temporarily unavailable")
     digest=hashlib.sha256(data).hexdigest()
     db.add(EvidenceMetadata(incident_id=x.id,storage_key=key,media_type=file.content_type,sha256=digest,uploaded_by_telegram_id=actor.telegram_id))
     await db.commit()
@@ -382,10 +386,16 @@ async def evidence_get(evidence_id:uuid.UUID,actor:Actor=Depends(current_actor),
     require_network_moderator(actor)
     x=await db.get(EvidenceMetadata,evidence_id)
     if not x: raise HTTPException(404,"Evidence not found")
-    path=os.path.join(settings.evidence_storage_path,x.storage_key)
-    if not os.path.isfile(path): raise HTTPException(410,"Evidence unavailable")
-    return FileResponse(path,media_type="application/octet-stream",filename=f"evidence-{evidence_id}.bin",
-        headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
+    try:
+        payload=await asyncio.to_thread(get_evidence, x.storage_key)
+    except FileNotFoundError:
+        raise HTTPException(410,"Evidence unavailable")
+    except Exception:
+        log.exception("Evidence storage read failed")
+        raise HTTPException(503,"Evidence storage is temporarily unavailable")
+    return Response(content=payload,media_type="application/octet-stream",
+        headers={"Content-Disposition":f'attachment; filename="evidence-{evidence_id}.bin"',
+            "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
 
 @app.post("/internal/communities",status_code=202)
 async def register_community(chat_id:int,title:str,username:str|None=None,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
@@ -606,15 +616,13 @@ async def retention_purge(x_internal_secret: str | None = Header(default=None),
     deleted_files = 0
     missing_files = 0
     for evidence_id, storage_key in removed:
-        path = os.path.join(settings.evidence_storage_path, storage_key)
         try:
-            if os.path.isfile(path):
-                os.remove(path)
-                deleted_files += 1
-            else:
-                missing_files += 1
-        except OSError:
-            log.exception("Evidence file cleanup failed for metadata %s", evidence_id)
+            await asyncio.to_thread(delete_evidence, storage_key)
+            deleted_files += 1
+        except FileNotFoundError:
+            missing_files += 1
+        except Exception:
+            log.exception("Evidence object cleanup failed for metadata %s", evidence_id)
     if removed:
         await audit(db, None, "privacy.evidence_retention_purge", "evidence_batch", "retention",
             {"metadata_removed": len(removed), "files_deleted": deleted_files, "files_missing": missing_files})
