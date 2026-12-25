@@ -16,6 +16,7 @@
 - [x] Add persistent rate limits for submissions, ID lookups, appeals and evidence uploads; cap evidence at five files per incident
 - [x] Add live moderator role assignment/revocation, community settings and disconnect controls
 - [x] Add account data export, deletion-request review workflow and evidence retention purge endpoint (cron-triggered)
+- [x] Add scheduled evidence retention worker and privacy controls to the dashboard
 - [ ] Add signed webhook deployment and operational health checks
 - [ ] Move evidence to private S3-compatible object storage with malware scanning
 - [ ] Add metrics, alerting, backup automation and restore drills
