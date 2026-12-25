@@ -2,8 +2,11 @@
 import asyncio
 import logging
 import os
+import re
 
 import aiohttp
+from aiohttp import web
+from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from aiogram import Bot, Dispatcher, F
 from aiogram.enums import ChatType
 from aiogram.filters import CommandStart
@@ -123,10 +126,46 @@ async def main() -> None:
                 await asyncio.sleep(5)
 
     worker = asyncio.create_task(delivery_worker())
+    mode = os.getenv("BOT_MODE", "polling").lower()
     try:
-        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+        if mode == "webhook":
+            base_url = os.getenv("WEBHOOK_BASE_URL", "").rstrip("/")
+            webhook_path = os.getenv("WEBHOOK_PATH", "/telegram/webhook")
+            webhook_secret = os.getenv("WEBHOOK_SECRET", "")
+            host = os.getenv("WEBHOOK_HOST", "0.0.0.0")
+            port = int(os.getenv("WEBHOOK_PORT", "8081"))
+            if not base_url.startswith("https://"):
+                raise RuntimeError("WEBHOOK_BASE_URL must be a public HTTPS URL")
+            if not webhook_path.startswith("/") or not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", webhook_secret):
+                raise RuntimeError("WEBHOOK_PATH must start with / and WEBHOOK_SECRET must use Telegram-safe characters")
+            await bot.set_webhook(
+                url=base_url + webhook_path,
+                secret_token=webhook_secret,
+                allowed_updates=dp.resolve_used_update_types(),
+                drop_pending_updates=False,
+            )
+            app = web.Application(client_max_size=2 * 1024 * 1024)
+            handler = SimpleRequestHandler(dispatcher=dp, bot=bot, secret_token=webhook_secret)
+            handler.register(app, path=webhook_path)
+            setup_application(app, dp, bot=bot)
+            runner = web.AppRunner(app)
+            await runner.setup()
+            site = web.TCPSite(runner, host=host, port=port)
+            await site.start()
+            log.info("Telegram webhook listening on %s:%s at %s", host, port, webhook_path)
+            try:
+                await asyncio.Event().wait()
+            finally:
+                await runner.cleanup()
+                await bot.delete_webhook(drop_pending_updates=False)
+        elif mode == "polling":
+            await bot.delete_webhook(drop_pending_updates=False)
+            await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+        else:
+            raise RuntimeError("BOT_MODE must be either polling or webhook")
     finally:
         worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
         await session.close()
         await bot.session.close()
 
