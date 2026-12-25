@@ -20,6 +20,10 @@ jobs:
         working-directory: apps/api
       - run: PYTHONPATH=. pytest -q
         working-directory: apps/api
+      - run: python -m py_compile ../backup/backup_replicate.py
+        working-directory: apps/api
+      - run: PYTHONPATH=../backup pytest -q ../backup/tests
+        working-directory: apps/api
   web-build:
     runs-on: ubuntu-latest
     steps:
