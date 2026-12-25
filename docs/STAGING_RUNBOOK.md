@@ -1,0 +1,105 @@
+# Staging deployment runbook
+
+This runbook is for an isolated staging environment. Do not use real incident reports, real evidence or production user data during initial validation. A successful staging run does not replace legal review or a penetration test.
+
+## 1. Host and network
+
+- Use a dedicated Linux host with Docker Engine and the Compose v2 plugin.
+- Plan at least 4 GB RAM for the complete stack; ClamAV can consume substantial memory during signature updates and scans.
+- Configure DNS and TLS for the dashboard, API and Telegram webhook.
+- Keep PostgreSQL, RustFS and ClamAV private to the Compose network. The dashboard, API and bot ports are bound to host loopback by default.
+- Configure the host firewall so only the TLS reverse proxy is reachable from the public internet.
+- Create a private external S3-compatible bucket for off-site database backups. Use a dedicated credential with only the permissions needed to list, upload and download the backup prefix.
+
+## 2. Configure secrets and public URLs
+
+Copy `.env.example` to `.env`. Generate independent random secrets; do not reuse the same value for database, internal API, RustFS root, RustFS application or webhook credentials.
+
+Example secret generation:
+
+```sh
+openssl rand -hex 32
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Set at least:
+
+- `APP_ENV=production`
+- `POSTGRES_PASSWORD`
+- `BOT_TOKEN`
+- `BOT_INTERNAL_SECRET`
+- `SUPERADMIN_IDS` to the staging operator's numeric Telegram ID
+- `RUSTFS_ROOT_PASSWORD` and `RUSTFS_APP_PASSWORD`
+- `EVIDENCE_ENCRYPTION_KEY` and a separately secured offline copy
+- `WEB_ORIGIN=https://console.example.org`
+- `NEXT_PUBLIC_API_URL=https://api.example.org`
+- `WEBAPP_URL=https://console.example.org`
+- `BOT_MODE=webhook`
+- `WEBHOOK_BASE_URL=https://bot.example.org`
+- `WEBHOOK_PATH=/telegram/webhook`
+- `WEBHOOK_SECRET` generated with `openssl rand -hex 32`
+- `OFFSITE_S3_ENDPOINT_URL`, `OFFSITE_S3_ACCESS_KEY_ID`, `OFFSITE_S3_SECRET_ACCESS_KEY`, and `OFFSITE_S3_BUCKET`
+
+The frontend API URL is embedded at build time. Rebuild the web image whenever `NEXT_PUBLIC_API_URL` changes. Keep `BOT_INTERNAL_SECRET` identical in the API, bot and retention worker environments.
+
+## 3. Start the stack
+
+```sh
+docker compose up -d --build
+docker compose --profile telegram up -d --build bot
+docker compose --profile offsite-backup up -d --build backup-offsite
+```
+
+Configure the TLS reverse proxy to forward:
+- `https://console.example.org` to host loopback port 3000.
+- `https://api.example.org` to host loopback port 8000.
+- `https://bot.example.org/telegram/webhook` to host loopback port 8081.
+
+Enforce a request-body limit slightly above `EVIDENCE_MAX_BYTES` (default 12 MB) for multipart evidence uploads. Do not expose RustFS console/API ports or PostgreSQL publicly.
+
+## 4. Validate readiness and evidence handling
+
+```sh
+curl --fail http://127.0.0.1:8000/health/ready
+docker compose exec -T api python scripts/s3_storage_smoke.py
+docker compose exec -T api python scripts/clamav_smoke.py
+docker compose logs --tail=200 api bot clamav rustfs
+```
+
+Confirm ClamAV has completed signature initialization and that signature updates continue to work. The clean/EICAR smoke test confirms basic scanner connectivity and detection; it does not prove signature freshness or resilience under load.
+
+In a dedicated staging Telegram group:
+1. Add the bot as administrator and enable chat-member updates.
+2. Confirm community registration and admin synchronization.
+3. Observe a test account join/message and confirm an observation is recorded.
+4. Submit a clearly labelled synthetic incident with test-only evidence.
+5. Verify independent moderator review, approval, delivery, appeal, dispute resolution and revocation.
+6. Confirm that disconnected communities do not receive new approval alerts but still receive corrections for alerts they previously received.
+7. Confirm that a submitter cannot review, resolve or revoke their own incident, and cannot review their own privacy request.
+
+Use synthetic test accounts only. Never use a real person as a test accusation.
+
+## 5. Validate backups and recovery
+
+- Confirm local dumps are created with mode `0600`.
+- Confirm off-site objects appear in the private bucket and carry SHA-256 metadata.
+- Configure a lifecycle policy at the storage provider; the replication worker intentionally does not delete remote backups.
+- In an isolated restore environment, download a named off-site dump with `restore_offsite.py`, verify its checksum, restore it into a disposable database, apply migrations and run smoke tests.
+- Back up the Fernet key separately from both database and object storage. Perform a documented key-recovery drill before rotating it.
+- Do not test destructive restore commands against the live staging database without a separate snapshot and explicit approval.
+
+## 6. Monitoring and exit criteria
+
+Review `/health/ready`, protected `/internal/metrics`, API/bot/ClamAV logs, failed deliveries, backup replication logs and storage capacity. Confirm alert retries and operations notifications behave as expected.
+
+Staging is not production approval. Before accepting real reports, complete:
+- Independent legal/privacy review and published terms/privacy notice.
+- A defined and implemented deletion/anonymization policy, including backups and audit obligations.
+- Production-like off-site restore and encryption-key recovery drills.
+- ClamAV signature freshness and failure-recovery validation.
+- Security assessment and penetration testing.
+- Incident-response, moderator access-review and backup-retention procedures.
+
+## 7. Rollback
+
+For an application rollback, stop the bot and API writers first, deploy the previously validated image/commit, then verify database migration compatibility and readiness. Do not run `docker compose down -v`; it deletes persistent volumes. For database recovery, follow the destructive restore procedure in the README and restore only from a checksum-verified backup.
