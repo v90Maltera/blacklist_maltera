@@ -24,7 +24,16 @@ def scan_bytes(data: bytes) -> str:
                 chunk = data[offset:offset + 64 * 1024]
                 conn.sendall(struct.pack("!I", len(chunk)) + chunk)
             conn.sendall(struct.pack("!I", 0))
-            response = conn.recv(4096).decode("utf-8", errors="replace").strip().rstrip("\0")
+            response_bytes = bytearray()
+            while len(response_bytes) < 4096:
+                part = conn.recv(min(1024, 4096 - len(response_bytes)))
+                if not part:
+                    break
+                response_bytes.extend(part)
+                if b"\0" in part:
+                    break
+            response = bytes(response_bytes).split(b"\0", 1)[0].decode(
+                "utf-8", errors="replace").strip()
     except (OSError, TimeoutError, ValueError) as exc:
         raise ScannerUnavailable("Malware scanner is unavailable") from exc
 
