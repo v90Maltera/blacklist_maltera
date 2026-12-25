@@ -31,5 +31,6 @@
 - [ ] Configure and validate a real external backup bucket with lifecycle retention
 - [ ] Perform a production-like staging restore drill
 - [x] Add a live EICAR/clean-payload ClamAV smoke-test script
-- [ ] Validate ClamAV database freshness, EICAR rejection and scanner recovery in staging
+- [x] Add CI integration test for clean-file acceptance and EICAR malware rejection against ClamAV
+- [ ] Validate ClamAV signature freshness and scanner recovery in staging
 - [ ] Complete legal/privacy review before accepting live reports
