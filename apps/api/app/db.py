@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     evidence_max_bytes: int = 12_000_000
     evidence_storage_path: str = "./private-evidence"
     evidence_retention_days: int = 365
+    observation_retention_days: int = 365
+    rate_limit_retention_days: int = 30
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     def ids(self, value: str) -> set[int]:
         return {int(x.strip()) for x in value.split(",") if x.strip().isdigit()}
