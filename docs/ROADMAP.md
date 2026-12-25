@@ -17,7 +17,7 @@
 - [x] Submitter appeal flow and community correction notifications
 - [x] Persistent rate limits for submissions, ID lookups, appeals and evidence uploads
 - [x] Live moderator role assignment/revocation, community settings and disconnect controls
-- [x] Account data export, deletion-request review workflow and evidence retention purge endpoint
+- [x] Account data export, deletion-request review/withdrawal workflow and evidence retention purge endpoint
 - [x] Idempotent Alembic migrations for privacy requests and retention indexes
 - [x] Data-handling map, access boundaries and current retention behavior
 - [x] Telegram webhook mode with secret-token validation and database readiness checks
