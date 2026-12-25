@@ -219,9 +219,21 @@ export default function Home() {
     finally{setBusy(false)}
   }
   async function downloadEvidence(item:Evidence){
-    try{const r=await fetch(API+'/api/v1/evidence/'+item.id,{headers:headers()});if(!r.ok)throw new Error('Нет доступа к файлу');
-      const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='evidence-'+item.id;a.click();URL.revokeObjectURL(url)}
-    catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки файла')}
+    try{
+      const r=await fetch(API+'/api/v1/evidence/'+item.id,{headers:headers()});
+      if(!r.ok)throw new Error('Нет доступа к файлу');
+      const blob=await r.blob();
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;
+      a.download='evidence-'+item.id;
+      a.style.display='none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      // Keep the object URL alive long enough for the browser to start the download.
+      window.setTimeout(()=>URL.revokeObjectURL(url),60_000);
+    }catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки файла')}
   }
 
   async function reviewPrivacyRequest(requestId:string,decision:'approve'|'reject'){
