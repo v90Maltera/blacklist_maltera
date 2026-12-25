@@ -51,7 +51,7 @@ The Service may limit, suspend or reject a submission where it is incomplete, un
 
 ## 6. Appeals and rights requests
 
-The Service provides channels for appeals, disputes, corrections and privacy requests. The operator will publish the actual submission route and expected handling process before launch. Approval of a deletion request must not be represented as completed erasure unless the operator's documented execution process has actually run and been verified.
+The Service provides channels for appeals, disputes, corrections and privacy requests. A requester may withdraw a deletion request while it remains pending; withdrawal does not erase account data. The operator will publish the actual submission route and expected handling process before launch. Approval of a deletion request must not be represented as completed erasure unless the operator's documented execution process has actually run and been verified.
 
 ## 7. Availability and third parties
 
