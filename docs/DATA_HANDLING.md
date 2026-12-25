@@ -34,7 +34,7 @@ Observations begin only after the bot is installed and only from Telegram update
 
 - Evidence uploads are scanned by ClamAV before persistence. Uploads fail closed if the scanner is unavailable.
 - New evidence payloads are Fernet-encrypted in the API before local or S3-compatible persistence. The same \`EVIDENCE_ENCRYPTION_KEY\` must be configured on every API instance and backed up separately. Loss of the key makes newly encrypted evidence unrecoverable.
-- Objects written before application encryption was introduced remain readable as legacy plaintext and are not retroactively encrypted.
+- Objects written before application encryption was introduced remain readable as legacy plaintext until the resumable key-rotation script is run; that script encrypts legacy objects as well as rotating old Fernet keys.
 - S3-compatible storage is private; the API uses a dedicated bucket-scoped identity.
 - API and internal responses disable HTTP caching. Audit events record moderation and operational actions.
 - Backups are stored locally and can optionally be replicated to an external HTTPS S3-compatible bucket with SHA-256 metadata verification and server-side encryption.
