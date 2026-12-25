@@ -36,6 +36,7 @@
 - [x] Add SHA-256-verified off-site dump download for disaster recovery
 - [x] Add Telegram operations notifications for permanently failed alert deliveries
 - [x] Add disposable PostgreSQL backup/restore regression drill to CI
+- [x] Add an isolated staging deployment and validation runbook
 - [ ] Configure and validate a real external backup bucket with lifecycle retention
 - [ ] Perform a production-like staging restore drill
 - [x] Add a live EICAR/clean-payload ClamAV smoke-test script
