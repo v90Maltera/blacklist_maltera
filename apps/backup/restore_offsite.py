@@ -20,38 +20,42 @@ def download_backup(remote_key: str) -> Path:
 
     client = build_client()
     response = client.get_object(Bucket=bucket, Key=expected_key)
-    expected_digest = response.get("Metadata", {}).get("sha256", "").lower()
-    if len(expected_digest) != 64:
-        raise RuntimeError("Off-site object has no valid SHA-256 metadata")
-
-    backup_dir = Path(os.getenv("BACKUP_DIR", "/backups"))
-    backup_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    destination = backup_dir / filename
-    if destination.exists():
-        digest = hashlib.sha256(destination.read_bytes()).hexdigest()
-        if digest == expected_digest:
-            return destination
-        raise RuntimeError(f"Local backup already exists with different content: {destination}")
-
-    digest = hashlib.sha256()
-    temp_path = None
+    body = response["Body"]
     try:
-        with tempfile.NamedTemporaryFile(mode="wb", dir=backup_dir, prefix=".offsite-restore-", delete=False) as output:
-            temp_path = Path(output.name)
-            os.chmod(temp_path, 0o600)
-            body = response["Body"]
-            for chunk in iter(lambda: body.read(1024 * 1024), b""):
-                output.write(chunk)
-                digest.update(chunk)
-            output.flush()
-            os.fsync(output.fileno())
-        if digest.hexdigest() != expected_digest:
-            raise RuntimeError("Off-site backup SHA-256 verification failed")
-        os.replace(temp_path, destination)
-        return destination
+        expected_digest = response.get("Metadata", {}).get("sha256", "").lower()
+        if len(expected_digest) != 64:
+            raise RuntimeError("Off-site object has no valid SHA-256 metadata")
+
+        backup_dir = Path(os.getenv("BACKUP_DIR", "/backups"))
+        backup_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        destination = backup_dir / filename
+        if destination.exists():
+            digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+            if digest == expected_digest:
+                os.chmod(destination, 0o600)
+                return destination
+            raise RuntimeError(f"Local backup already exists with different content: {destination}")
+
+        digest = hashlib.sha256()
+        temp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="wb", dir=backup_dir, prefix=".offsite-restore-", delete=False) as output:
+                temp_path = Path(output.name)
+                os.chmod(temp_path, 0o600)
+                for chunk in iter(lambda: body.read(1024 * 1024), b""):
+                    output.write(chunk)
+                    digest.update(chunk)
+                output.flush()
+                os.fsync(output.fileno())
+            if digest.hexdigest() != expected_digest:
+                raise RuntimeError("Off-site backup SHA-256 verification failed")
+            os.replace(temp_path, destination)
+            return destination
+        finally:
+            if temp_path is not None and temp_path.exists():
+                temp_path.unlink()
     finally:
-        if temp_path is not None and temp_path.exists():
-            temp_path.unlink()
+        body.close()
 
 
 def main() -> None:
