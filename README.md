@@ -69,3 +69,17 @@ Python schema/auth tests and TSX syntax checks were run in the authoring environ
 ## Telegram webhook mode
 
 Polling is the default for local development. For production, set `BOT_MODE=webhook`, configure `WEBHOOK_BASE_URL` to the public HTTPS URL, set a unique `WEBHOOK_SECRET` (A–Z, a–z, 0–9, `_`, `-`), and configure a TLS-terminating reverse proxy to forward `WEBHOOK_PATH` to the bot service on port 8081. Do not expose the webhook over plain HTTP on the public internet. Keep the webhook secret private and rotate it if exposed.
+
+
+### Restore a database backup
+
+Restore is destructive. First stop API and bot writers, verify the selected dump, and take a fresh backup. Then run the restore helper from the backup container with an explicit file path and confirmation:
+
+```sh
+docker compose stop api bot retention
+
+docker compose exec -e CONFIRM_RESTORE=YES backup /bin/sh /ops/restore.sh /backups/blacklist-YYYYMMDDTHHMMSSZ.dump
+docker compose up -d api bot retention
+```
+
+The helper refuses to run without `CONFIRM_RESTORE=YES`. After restore, inspect API logs and verify `/health/ready` before reopening traffic. A restore drill in a separate staging database is still required before production.
