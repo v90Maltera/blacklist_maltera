@@ -70,6 +70,7 @@ jobs:
             -e PGHOST=127.0.0.1 -e PGUSER=blacklist -e PGDATABASE=blacklist \
             -e POSTGRES_PASSWORD=ci-postgres-secret \
             postgres:17-alpine sh -ec '
+              export PGPASSWORD="$POSTGRES_PASSWORD"
               psql -v ON_ERROR_STOP=1 -c "CREATE TABLE restore_probe (id integer PRIMARY KEY); INSERT INTO restore_probe VALUES (73);"
               BACKUP_ONCE=1 BACKUP_DIR=/workspace/.ci-backups sh ops/backup.sh
               backup_file="$(find /workspace/.ci-backups -type f -name "blacklist-*.dump" | head -n 1)"
