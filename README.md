@@ -16,6 +16,7 @@ Telegram community incident-intelligence network. This repository is an early ru
 - Approval queues alerts only for communities where an account was observed.
 - Appeal/revocation flow queues correction notices to communities that received prior alerts.
 - Audit events and idempotent alert-delivery records; a sent Telegram message is never falsely acknowledged as a send failure when the API acknowledgement times out.
+- Account holders can export their account-linked data, submit a deletion request, and withdraw it while it is pending; approval is a review decision only and does not erase records.
 
 ## Safety and coverage limits
 - Telegram ID identifies an account, not a verified real-world person.
@@ -45,6 +46,8 @@ docker compose --profile telegram up --build
 
 Dashboard: http://localhost:3000  
 API docs: http://localhost:8000/docs
+
+The dashboard is marked no-index/no-follow and sends defensive response headers. HSTS is configured at the public TLS reverse proxy, not in local development responses.
 
 For a remote staging/production host, set `NEXT_PUBLIC_API_URL` to the browser-reachable HTTPS API origin before building the web container, set `WEB_ORIGIN` to the dashboard origin, and set `WEBAPP_URL` to the HTTPS dashboard URL. The API, dashboard and bot webhook ports bind to `127.0.0.1` on the host by default; put a TLS reverse proxy in front rather than exposing these ports directly. An example Caddy v2 configuration is provided in `ops/Caddyfile.example`; replace the example hostnames and keep its webhook path identical to `WEBHOOK_PATH`.
 
