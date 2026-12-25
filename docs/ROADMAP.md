@@ -21,6 +21,7 @@
 - [x] Preserve correction delivery across community disconnects and requeue corrections when the bot is re-added
 - [x] Restrict evidence uploads by incident state and clean up objects after failed metadata writes
 - [x] Move evidence to private S3-compatible object storage (MinIO default; external S3-compatible endpoints supported)
+- [x] Encrypt evidence payloads with an application-managed Fernet key before local or S3 persistence
 - [x] Scope the API's MinIO identity to the evidence bucket instead of using root credentials
 - [x] Add fail-closed ClamAV malware scanning before evidence persistence
 - [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
