@@ -1,0 +1,30 @@
+{
+  "Rules": [
+    {
+      "ID": "ExpireCurrentBlacklistBackupsAfter90Days",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "blacklist-db/"
+      },
+      "Expiration": {
+        "Days": 90
+      },
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 30
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 7
+      }
+    },
+    {
+      "ID": "RemoveExpiredDeleteMarkers",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "blacklist-db/"
+      },
+      "Expiration": {
+        "ExpiredObjectDeleteMarker": true
+      }
+    }
+  ]
+}
