@@ -22,6 +22,11 @@ BLACKLIST NETWORK is a private, centrally moderated incident-intelligence servic
 ## Telegram limitations
 A bot cannot fetch a complete historical list of members from an arbitrary group. Observation coverage begins when the bot is installed and is limited to Telegram updates delivered to it. A missing observation or lookup match is not proof of safety.
 
+## Community controls
+- Community admins can pause network participation, observation collection, and new approval alerts for their own community.
+- Correction and revocation notices must still be delivered to communities that received the original warning, even after they disconnect or disable new alerts.
+- Network roles are assigned and revoked by super administrators; every change is audited.
+
 ## Abuse controls
 - Enforce per-account sliding-window limits: three incident submissions per day, twenty ID lookups per minute, and two appeals per day.
 - Log throttled actions without exposing private report material; review abuse patterns before raising limits.
