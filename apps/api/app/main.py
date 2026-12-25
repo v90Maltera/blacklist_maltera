@@ -328,6 +328,8 @@ async def resolve_dispute(reference:str,decision:str=Query(...,pattern="^(upheld
     require_network_moderator(actor)
     x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
     if not x: raise HTTPException(404,"Incident not found")
+    if not may_review_incident(x.submitted_by_telegram_id, actor.telegram_id):
+        raise HTTPException(403,"Submitters cannot resolve disputes on their own incidents")
     if x.status!=IncidentStatus.disputed: raise HTTPException(409,"Incident is not disputed")
     old=x.status
     new=IncidentStatus.approved if decision=="upheld" else IncidentStatus.revoked
@@ -360,6 +362,8 @@ async def revoke(reference:str,reason:str=Query(...,min_length=10),actor:Actor=D
     require_superadmin(actor)
     x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
     if not x: raise HTTPException(404,"Incident not found")
+    if not may_review_incident(x.submitted_by_telegram_id, actor.telegram_id):
+        raise HTTPException(403,"Submitters cannot revoke their own incidents")
     if x.status==IncidentStatus.revoked: return {"status":"revoked"}
     old=x.status; x.status=IncidentStatus.revoked
     db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,previous_status=old,new_status=x.status,reason=reason))
