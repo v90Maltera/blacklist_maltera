@@ -87,13 +87,7 @@ async def main() -> None:
                 await api("POST", "/internal/community-admins", params={"chat_id": event.chat.id, "user_id": user.id,
                     "is_admin": member_status in {"administrator", "creator"}})
                 if event.old_chat_member.status in {"left", "kicked"} and member_status in {"member", "administrator", "creator"}:
-                    result = await api("GET", f"/internal/account/{user.id}")
-                    for match in result.get("matches", []):
-                        await bot.send_message(event.chat.id,
-                            f"⚠️ BLACKLIST NETWORK — подтверждённая запись сети\n\n"
-                            f"Аккаунт ID: {user.id}\nКатегория: {match['category']}\n"
-                            f"Инцидент: {match['reference']}\nКратко: {match['summary'] or 'Центрально подтверждённый инцидент.'}\n\n"
-                            "Это предупреждение относится к Telegram-аккаунту. Решение о действиях принимает администрация сообщества.")
+                    await api("GET", f"/internal/account/{user.id}", params={"chat_id": event.chat.id})
         except Exception:
             log.exception("Could not process chat member update")
 
