@@ -11,3 +11,6 @@ The initial release is intentionally a single API + bot + web deployment. For pr
 
 - `retention` service: daily scheduled call to the internal evidence-retention endpoint; configured by `RETENTION_RUN_INTERVAL_SECONDS` and `EVIDENCE_RETENTION_DAYS`.
 - Privacy console: authenticated JSON data export and tracked deletion requests; execution remains a separately audited moderation operation.
+
+- Readiness is exposed at `/health/ready` and checks the database connection; `/internal/metrics` provides authenticated operational counters.
+- `backup` service runs scheduled PostgreSQL custom-format dumps into the persistent `backup_data` volume and rotates old files by `BACKUP_RETENTION_DAYS`. Backups must be copied off-host and restore-tested before production use.
