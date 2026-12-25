@@ -1,7 +1,9 @@
 """Telegram WebApp authentication and role checks."""
 from dataclasses import dataclass
 from fastapi import Header, HTTPException
-from .db import settings
+from .db import settings, SessionLocal
+from .models import NetworkRoleAssignment
+from sqlalchemy import select
 from .telegram_auth import validate_init_data
 
 @dataclass(frozen=True)
@@ -24,9 +26,17 @@ async def current_actor(x_telegram_init_data: str | None = Header(default=None))
     user = verify_init_data(x_telegram_init_data)
     uid = user["id"]
     role = "user"
-    if uid in settings.ids(settings.superadmin_ids): role = "super_admin"
-    elif uid in settings.ids(settings.senior_moderator_ids): role = "senior_moderator"
-    elif uid in settings.ids(settings.network_moderator_ids): role = "network_moderator"
+    if uid in settings.ids(settings.superadmin_ids):
+        role = "super_admin"
+    else:
+        async with SessionLocal() as db:
+            assignment = await db.scalar(select(NetworkRoleAssignment).where(NetworkRoleAssignment.telegram_user_id == uid))
+        if assignment and assignment.role in {"network_moderator", "senior_moderator"}:
+            role = assignment.role
+        elif uid in settings.ids(settings.senior_moderator_ids):
+            role = "senior_moderator"
+        elif uid in settings.ids(settings.network_moderator_ids):
+            role = "network_moderator"
     return Actor(uid, user.get("username"), user.get("first_name"), role)
 
 def require_network_moderator(actor: Actor) -> None:
