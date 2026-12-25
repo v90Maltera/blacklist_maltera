@@ -9,13 +9,13 @@ Telegram community incident-intelligence network. This repository is an early ru
 - Infrastructure: Docker Compose, PostgreSQL, private S3-compatible evidence storage (RustFS by default)
 
 ## Current flows
-- Telegram WebApp initData signature verification.
+- Telegram WebApp initData signature verification with bounded parsing, duplicate-field rejection and strict account-ID validation.
 - Community registration and account observations from updates available to the bot.
 - Incident submissions from registered community admins.
 - Private evidence storage and centrally controlled moderation.
 - Approval queues alerts only for communities where an account was observed.
 - Appeal/revocation flow queues correction notices to communities that received prior alerts.
-- Audit events and idempotent alert-delivery records.
+- Audit events and idempotent alert-delivery records; a sent Telegram message is never falsely acknowledged as a send failure when the API acknowledgement times out.
 
 ## Safety and coverage limits
 - Telegram ID identifies an account, not a verified real-world person.
