@@ -19,8 +19,9 @@
 - [x] Add scheduled evidence retention worker and privacy controls to the dashboard
 - [x] Add Telegram webhook mode with secret-token validation and database readiness checks
 - [x] Move evidence to private S3-compatible object storage (MinIO default; external S3-compatible endpoints supported)
-- [ ] Add malware scanning before evidence persistence
+- [x] Add fail-closed ClamAV malware scanning before evidence persistence
 - [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
 - [x] Add Telegram operations notifications for permanently failed alert deliveries
 - [ ] Perform automated backup restore drills in isolated staging
+- [ ] Validate ClamAV database freshness, EICAR rejection and scanner recovery in staging
 - [ ] Complete legal/privacy review before accepting live reports
