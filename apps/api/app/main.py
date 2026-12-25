@@ -402,10 +402,26 @@ async def observe(payload:Observation,x_internal_secret:str|None=Header(default=
     await db.commit(); return {"recorded":True}
 
 @app.get("/internal/account/{telegram_id}")
-async def internal_lookup(telegram_id:int,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+async def internal_lookup(telegram_id:int,chat_id:int,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
     check_internal(x_internal_secret)
-    rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==telegram_id,Incident.status==IncidentStatus.approved))).all()
-    return {"matches":[{"reference":x.public_ref,"category":x.category.value,"summary":x.public_summary} for x in rows]}
+    community=await db.scalar(select(Community).where(Community.telegram_chat_id==chat_id,
+        Community.is_active.is_(True),Community.network_enabled.is_(True),Community.alerts_enabled.is_(True)))
+    if not community:
+        return {"matches":[],"queued":0}
+    rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==telegram_id,
+        Incident.status==IncidentStatus.approved))).all()
+    queued=0
+    for incident in rows:
+        existing=await db.scalar(select(AlertDelivery.id).where(AlertDelivery.incident_id==incident.id,
+            AlertDelivery.community_id==community.id,AlertDelivery.event_type.like("approved_join%")))
+        if existing: continue
+        db.add(AlertDelivery(incident_id=incident.id,community_id=community.id,
+            event_type=await delivery_event(db,incident.id,community.id,"approved_join"),state="queued"))
+        queued+=1
+    await audit(db,None,"account.join_lookup","community",community.id,{"matches":len(rows),"telegram_id":telegram_id})
+    await db.commit()
+    return {"matches":[{"reference":x.public_ref,"category":x.category.value,"summary":x.public_summary} for x in rows],
+        "queued":queued}
 
 @app.get("/internal/alerts/next")
 async def next_alert(x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
