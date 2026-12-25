@@ -219,6 +219,16 @@ export default function Home() {
     finally{setBusy(false)}
   }
 
+  async function withdrawPrivacyRequest(requestId:string){
+    if(!window.confirm('Отозвать ожидающий запрос? Данные аккаунта при этом не удаляются.'))return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      await request('/api/v1/privacy/requests/'+requestId,{method:'DELETE'});
+      setNotice('Запрос отозван. Данные аккаунта не удалялись.');await loadData();
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать запрос')}
+    finally{setBusy(false)}
+  }
+
   return <main className="shell">
     <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>GLOBAL TELEGRAM TRUST SYSTEM</small></div></div><span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
     <section className="hero"><div className="eyebrow">VIOLET PULSE · NETWORK CONSOLE</div><h1>Безопасность начинается<br/>с общей сети.</h1><p>Централизованные предупреждения для независимых Telegram-сообществ.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
@@ -270,7 +280,7 @@ export default function Home() {
       </label>
       <button className="danger-outline privacy-delete" disabled={busy||!initData} onClick={requestDeletion}>Отправить запрос на удаление</button>
       <p className="form-note">Запрос рассматривается уполномоченным модератором. Одобрение не означает автоматического удаления записей, необходимых для аудита, рассмотрения споров и отправки исправлений.</p>
-      {privacyRequests.length?privacyRequests.map(x=><div className="privacy-row" key={x.id}><div><b>Запрос на удаление</b><small>{new Date(x.created_at).toLocaleString('ru-RU')}</small>{x.review_note&&<small>Комментарий: {x.review_note}</small>}</div><span className={'status status-'+x.status}>{x.status}</span></div>):<p className="empty">Запросов на удаление пока нет.</p>}
+      {privacyRequests.length?privacyRequests.map(x=><div className="privacy-row" key={x.id}><div><b>Запрос на удаление</b><small>{new Date(x.created_at).toLocaleString('ru-RU')}</small>{x.review_note&&<small>Комментарий: {x.review_note}</small>}</div><div className="privacy-row-actions"><span className={'status status-'+x.status}>{x.status}</span>{x.status==='pending'&&<button className="small secondary" disabled={busy} onClick={()=>withdrawPrivacyRequest(x.id)}>Отозвать</button>}</div></div>):<p className="empty">Запросов на удаление пока нет.</p>}
     </section>
 
     {MOD_ROLES.includes(role)&&<section className="panel">
