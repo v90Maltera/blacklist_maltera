@@ -29,7 +29,7 @@ async def lifespan(_: FastAPI):
     yield
     await engine.dispose()
 
-app = FastAPI(title="BLACKLIST NETWORK API", version="0.3.0")
+app = FastAPI(title="BLACKLIST NETWORK API", version="0.3.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=list({"http://localhost:3000", settings.web_origin}),
     allow_credentials=False, allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-Internal-Secret"])
