@@ -22,6 +22,7 @@
 - [x] Add fail-closed ClamAV malware scanning before evidence persistence
 - [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
 - [x] Add Telegram operations notifications for permanently failed alert deliveries
-- [ ] Perform automated backup restore drills in isolated staging
+- [x] Add disposable PostgreSQL backup/restore regression drill to CI
+- [ ] Perform a production-like staging restore drill
 - [ ] Validate ClamAV database freshness, EICAR rejection and scanner recovery in staging
 - [ ] Complete legal/privacy review before accepting live reports
