@@ -20,8 +20,9 @@ type Community = {id:string;chat_id:number;title:string;username?:string|null;ne
 type RoleAssignment = {telegram_id:number;role:string;granted_by:number;created_at:string};
 type AuditRow = {actor:number|null;action:string;object_type:string;object_id:string;created_at:string};
 type Incident = {reference:string;telegram_id:number;category:string;status:string;description:string;public_summary?:string|null;evidence_count?:number;created_at:string};
-type Evidence = {id:string;media_type:string;sha256:string};
-type Detail = Incident & {evidence:Evidence[]};
+type Evidence = {id:string;media_type:string;sha256:string;created_at?:string};
+type ReviewHistory = {moderator_telegram_id:number;previous_status:string;new_status:string;reason:string;created_at:string};
+type Detail = Incident & {evidence:Evidence[];review_history:ReviewHistory[]};
 type Stats = {connected_communities:number;approved_incidents:number;pending_reviews:number;queued_alerts:number};
 
 export default function Home() {
@@ -322,6 +323,8 @@ export default function Home() {
       {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{selected.status}</span></div>
         <div className="detail-facts"><span>Telegram ID <b>{selected.telegram_id}</b></span><span>Категория <b>{selected.category}</b></span></div>
         <h4>Описание заявителя</h4><p className="description">{selected.description}</p>
+        <h4>История рассмотрения ({selected.review_history?.length||0})</h4>
+        {selected.review_history?.length?selected.review_history.map((entry,index)=><div className="review-history-item" key={entry.created_at+'-'+index}><div><b>{entry.previous_status.replaceAll('_',' ')} → {entry.new_status.replaceAll('_',' ')}</b><small>{new Date(entry.created_at).toLocaleString('ru-RU')} · модератор {entry.moderator_telegram_id}</small></div><p>{entry.reason}</p></div>):<p className="empty">Ранее решений по этой заявке не было.</p>}
         <h4>Доказательства ({selected.evidence.length})</h4>
         {selected.evidence.length?selected.evidence.map(ev=><button className="evidence-file" key={ev.id} onClick={()=>downloadEvidence(ev)}><Paperclip size={15}/>{ev.media_type}<small>{ev.sha256.slice(0,12)}…</small><span>Скачать</span></button>):<p className="empty">Файлы ещё не приложены. Одобрение невозможно без доказательства.</p>}
         <label className="review-label">Нейтральное краткое описание для уведомления<textarea value={publicSummary} onChange={e=>setPublicSummary(e.target.value)} maxLength={300} minLength={20} placeholder="Только проверяемые факты, без оскорблений и выводов о личности."/></label>
