@@ -19,6 +19,7 @@
 - [x] Add an idempotent Alembic migration for the privacy request workflow on existing installations
 - [x] Document stored data categories, access boundaries, retention behavior and unresolved privacy decisions
 - [x] Add scheduled evidence, stale-observation and rate-limit-event retention with privacy controls in the dashboard
+- [x] Add timestamp indexes for bounded retention cleanup scans
 - [x] Add Telegram webhook mode with secret-token validation and database readiness checks
 - [x] Preserve correction delivery across community disconnects and requeue corrections when the bot is re-added
 - [x] Restrict evidence uploads by incident state and clean up objects after failed metadata writes
