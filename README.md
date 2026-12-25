@@ -48,11 +48,11 @@ API docs: http://localhost:8000/docs
 ## Telegram setup
 - Add the bot to each group as administrator and enable chat-member updates.
 - Disable BotFather privacy mode only if message-based observations are needed.
-- Run a single polling replica per bot token. Use webhooks and a durable queue for production scale.
+- Run one bot replica per token unless a shared durable queue and webhook deployment strategy are configured. Polling is the local default; signed-secret webhook mode is implemented.
 - The bot cannot backfill historical group members.
 
 ## Production blockers
-External object storage, malware scanning, retention/deletion automation, complete moderator UI, community disconnect UX, formal privacy/terms pages, rate limiting, webhook deployment, metrics/alerts, automated backups, penetration testing and independent legal review remain required before accepting real reports at scale.
+Malware scanning, off-host backup replication and restore drills, formal privacy/terms publication, full deletion-request execution policy, penetration testing, and independent legal review remain required before accepting real reports at scale. Local MinIO object storage, scheduled retention, dashboard moderation, webhook mode, operational metrics, failure alerts, and local database backups are implemented; these are not substitutes for production validation.
 
 ## Validation
 Python schema/auth tests and TSX syntax checks were run in the authoring environment. Full Next.js install/build and Docker Compose startup were not run because npm network access and Docker were unavailable.
