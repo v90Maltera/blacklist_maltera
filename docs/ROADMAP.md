@@ -26,6 +26,7 @@
 - [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
 - [x] Add Telegram operations notifications for permanently failed alert deliveries
 - [x] Add disposable PostgreSQL backup/restore regression drill to CI
+- [ ] Configure and validate a real external backup bucket with lifecycle retention
 - [ ] Perform a production-like staging restore drill
 - [x] Add a live EICAR/clean-payload ClamAV smoke-test script
 - [ ] Validate ClamAV database freshness, EICAR rejection and scanner recovery in staging
