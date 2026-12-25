@@ -107,12 +107,19 @@ async def main() -> None:
                     continue
                 try:
                     if item["event_type"].startswith("approved"):
-                        text = (f"⚠️ BLACKLIST NETWORK — проверенное предупреждение\n\nАккаунт ID: {item['telegram_id']}\n"
-                                f"Категория: {item['category']}\nИнцидент: {item['reference']}\nКраткое описание: {item['summary']}\n\n"
+                        text = (f"⚠️ BLACKLIST NETWORK — проверенное предупреждение\\n\\nАккаунт ID: {item['telegram_id']}\\n"
+                                f"Категория: {item['category']}\\nИнцидент: {item['reference']}\\nКраткое описание: {item['summary']}\\n\\n"
                                 "Информация относится к Telegram-аккаунту, а не к установленной личности. Проверяйте контекст перед решениями.")
+                    elif item["event_type"].startswith("upheld"):
+                        text = (f"ℹ️ BLACKLIST NETWORK — РЕЗУЛЬТАТ ПЕРЕСМОТРА\\n\\n"
+                                f"Оспаривание записи {item['reference']} по аккаунту ID {item['telegram_id']} рассмотрено.\\n"
+                                "Центральная модерация оставила первоначальное решение в силе.")
+                    elif item["event_type"].startswith("disputed"):
+                        text = (f"ℹ️ BLACKLIST NETWORK — ЗАПИСЬ ОСПАРИВАЕТСЯ\\n\\n"
+                                f"Поступило оспаривание записи {item['reference']} по аккаунту ID {item['telegram_id']}.\\n"
+                                "Не считайте запись окончательным выводом до завершения пересмотра.")
                     else:
-                        label = "ОБНОВЛЕНИЕ: ИНЦИДЕНТ ОСПАРИВАЕТСЯ" if item["event_type"].startswith("disputed") else "ОТЗЫВ ЗАПИСИ"
-                        text = f"ℹ️ BLACKLIST NETWORK — {label}\n\nЗапись {item['reference']} по аккаунту ID {item['telegram_id']} больше не должна трактоваться как действующее подтверждённое предупреждение."
+                        text = f"ℹ️ BLACKLIST NETWORK — ОТЗЫВ ЗАПИСИ\\n\\nЗапись {item['reference']} по аккаунту ID {item['telegram_id']} отозвана. Не используйте предыдущие предупреждения как действующие."
                     sent = await bot.send_message(item["chat_id"], text, disable_web_page_preview=True)
                     await api("POST", f"/internal/alerts/{item['id']}/result", params={"success": True, "message_id": sent.message_id})
                 except Exception as exc:
