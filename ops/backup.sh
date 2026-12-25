@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+umask 077
 
 : "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
