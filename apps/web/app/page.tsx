@@ -31,6 +31,8 @@ export default function Home() {
   const [communities,setCommunities]=useState<Community[]>([]);
   const [mine,setMine]=useState<Incident[]>([]);
   const [incidents,setIncidents]=useState<Incident[]>([]);
+  const [incidentsHasMore,setIncidentsHasMore]=useState(false);
+  const [loadingMoreIncidents,setLoadingMoreIncidents]=useState(false);
   const [incidentStatusFilter,setIncidentStatusFilter]=useState('actionable');
   const [incidentSearch,setIncidentSearch]=useState('');
   const [selected,setSelected]=useState<Detail|null>(null);
@@ -81,8 +83,8 @@ export default function Home() {
     if(MOD_ROLES.includes(me.role)){
       const privacyQueue=await fetch(API+'/api/v1/privacy/requests/pending',{headers:h});
       if(privacyQueue.ok)setPrivacyPending(await privacyQueue.json());
-      const r=await fetch(API+'/api/v1/incidents?limit=100',{headers:h});
-      if(r.ok)setIncidents(await r.json());
+      const r=await fetch(API+'/api/v1/incidents?limit=100&offset=0',{headers:h});
+      if(r.ok){const rows=await r.json();setIncidents(rows);setIncidentsHasMore(rows.length===100)}
     } else {setIncidents([]);setSelected(null);setPrivacyPending([])}
   },[initData,headers,communityId]);
 
@@ -92,6 +94,19 @@ export default function Home() {
     else setError('Откройте приложение через Telegram для авторизации.');
   },[]);
   useEffect(()=>{loadData().catch(e=>setError(e.message||'Ошибка загрузки'))},[loadData]);
+
+  async function loadMoreIncidents(){
+    if(!initData||loadingMoreIncidents||!incidentsHasMore)return;
+    setLoadingMoreIncidents(true);setError('');
+    try{
+      const r=await fetch(API+'/api/v1/incidents?limit=100&offset='+incidents.length,{headers:headers()});
+      if(!r.ok)throw new Error('Не удалось загрузить следующую страницу очереди');
+      const rows:Incident[]=await r.json();
+      setIncidents(current=>{const known=new Set(current.map(item=>item.reference));return [...current,...rows.filter(item=>!known.has(item.reference))]});
+      setIncidentsHasMore(rows.length===100);
+    }catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки очереди')}
+    finally{setLoadingMoreIncidents(false)}
+  }
 
   const filteredIncidents=incidents.filter(item=>{
     const statusMatch=incidentStatusFilter==='all'||
@@ -303,7 +318,7 @@ export default function Home() {
     </section>}
     {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Рассмотрение инцидентов, доказательств и апелляций.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
       <div className="moderation-filters"><input aria-label="Поиск заявок" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Поиск по номеру, Telegram ID, категории или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">На доработке</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Отозваны</option></select><span>{filteredIncidents.length} / {incidents.length}</span></div>
-      <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small><ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'Нет заявок по выбранным фильтрам.':'Очередь пуста.'}</p>}</div>
+      <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small><ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'Нет заявок по выбранным фильтрам.':'Очередь пуста.'}</p>}{incidentsHasMore&&<button className="queue-more" disabled={loadingMoreIncidents} onClick={loadMoreIncidents}>{loadingMoreIncidents?'Загрузка…':'Загрузить ещё 100'}</button>}</div>
       {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{selected.status}</span></div>
         <div className="detail-facts"><span>Telegram ID <b>{selected.telegram_id}</b></span><span>Категория <b>{selected.category}</b></span></div>
         <h4>Описание заявителя</h4><p className="description">{selected.description}</p>
