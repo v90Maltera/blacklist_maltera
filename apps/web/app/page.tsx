@@ -50,6 +50,8 @@ export default function Home() {
   const [auditRows,setAuditRows]=useState<AuditRow[]>([]);
   const [roleTelegramId,setRoleTelegramId]=useState('');
   const [roleValue,setRoleValue]=useState('network_moderator');
+  const [privacyRequests,setPrivacyRequests]=useState<any[]>([]);
+  const [privacyReason,setPrivacyReason]=useState('');
 
   const headers=useCallback((extra:Record<string,string>={})=>({'X-Telegram-Init-Data':initData,...extra}),[initData]);
   const loadData=useCallback(async()=>{
@@ -63,6 +65,8 @@ export default function Home() {
     const me=await meRes.json();setRole(me.role);setStats(await statsRes.json());
     if(communityRes.ok){const c=await communityRes.json();setCommunities(c);if(c.length&&!communityId){const active=c.find((x:Community)=>x.network_enabled);if(active)setCommunityId(String(active.chat_id))}}
     if(mineRes.ok)setMine(await mineRes.json());
+    const privacyRes=await fetch(API+'/api/v1/privacy/requests',{headers:h});
+    if(privacyRes.ok)setPrivacyRequests(await privacyRes.json());
     if(me.role==='super_admin'){
       const [rolesRes,auditRes]=await Promise.all([
         fetch(API+'/api/v1/network/roles',{headers:h}),fetch(API+'/api/v1/audit?limit=30',{headers:h})
@@ -179,6 +183,27 @@ export default function Home() {
     catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки файла')}
   }
 
+  async function exportMyData(){
+    setBusy(true);setError('');setNotice('');
+    try{
+      const data=await request('/api/v1/privacy/export');
+      const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob);const a=document.createElement('a');
+      a.href=url;a.download='blacklist-network-data-export.json';a.click();URL.revokeObjectURL(url);
+      setNotice('Экспорт подготовлен и скачан.');
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось подготовить экспорт')}
+    finally{setBusy(false)}
+  }
+  async function requestDeletion(){
+    if(!window.confirm('Отправить запрос на удаление данных? Он будет рассмотрен модератором; отправка не удаляет данные автоматически.'))return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      await request('/api/v1/privacy/requests',{method:'POST',body:JSON.stringify({request_type:'deletion',reason:privacyReason.trim()||null})});
+      setPrivacyReason('');setNotice('Запрос на удаление отправлен на рассмотрение.');await loadData();
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось отправить запрос')}
+    finally{setBusy(false)}
+  }
+
   return <main className="shell">
     <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>GLOBAL TELEGRAM TRUST SYSTEM</small></div></div><span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
     <section className="hero"><div className="eyebrow">VIOLET PULSE · NETWORK CONSOLE</div><h1>Безопасность начинается<br/>с общей сети.</h1><p>Централизованные предупреждения для независимых Telegram-сообществ.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
@@ -218,6 +243,19 @@ export default function Home() {
         <button className="wide submit" disabled={busy||!communities.length||!/^\d{4,15}$/.test(targetId)||description.trim().length<30}>{busy?'Отправка…':'Отправить на проверку'}</button>
       </form>}
       {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{x.status}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{x.evidence_count===0&&<label className="attach-more">Добавить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>{const file=e.target.files?.[0];if(file)uploadEvidence(x.reference,file)}}/></label>}{['approved','pending','under_review','rejected'].includes(x.status)&&<input aria-label="Причина оспаривания" placeholder="Причина оспаривания (от 20 символов)" value={appealReasons[x.reference]||''} onChange={e=>setAppealReasons(v=>({...v,[x.reference]:e.target.value}))} />}{['approved','pending','under_review','rejected'].includes(x.status)&&<button className="small secondary" disabled={busy||(appealReasons[x.reference]||'').trim().length<20} onClick={()=>appeal(x.reference)}>Оспорить</button>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
+    </section>
+
+    <section className="panel">
+      <div className="panel-title"><div><h2><LockKeyhole/> Приватность и данные</h2><p>Экспорт данных аккаунта и управление запросами на удаление.</p></div></div>
+      <div className="privacy-actions">
+        <button className="secondary" disabled={busy||!initData} onClick={exportMyData}><FileText size={15}/> Скачать мои данные</button>
+      </div>
+      <label className="privacy-request-label">Причина запроса на удаление (необязательно)
+        <textarea value={privacyReason} onChange={e=>setPrivacyReason(e.target.value)} maxLength={1500} placeholder="Укажите, какие данные или обстоятельства относятся к запросу."/>
+      </label>
+      <button className="danger-outline privacy-delete" disabled={busy||!initData} onClick={requestDeletion}>Отправить запрос на удаление</button>
+      <p className="form-note">Запрос рассматривается уполномоченным модератором. Одобрение не означает автоматического удаления записей, необходимых для аудита, рассмотрения споров и отправки исправлений.</p>
+      {privacyRequests.length?privacyRequests.map(x=><div className="privacy-row" key={x.id}><div><b>Запрос на удаление</b><small>{new Date(x.created_at).toLocaleString('ru-RU')}</small>{x.review_note&&<small>Комментарий: {x.review_note}</small>}</div><span className={'status status-'+x.status}>{x.status}</span></div>):<p className="empty">Запросов на удаление пока нет.</p>}
     </section>
 
     {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Рассмотрение инцидентов, доказательств и апелляций.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
