@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, UploadFile, 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select, func, or_, and_, text
+from sqlalchemy import select, func, or_, and_, text, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import Actor, current_actor, require_network_moderator, require_superadmin
@@ -658,8 +658,19 @@ async def retention_purge(x_internal_secret: str | None = Header(default=None),
                           db: AsyncSession = Depends(db_session)):
     """Cron-only cleanup of old evidence attached to rejected/revoked incidents."""
     check_internal(x_internal_secret)
+    now = datetime.now(timezone.utc)
     days = max(30, min(int(settings.evidence_retention_days), 3650))
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    cutoff = now - timedelta(days=days)
+    observation_days = max(30, min(int(settings.observation_retention_days), 3650))
+    observation_cutoff = now - timedelta(days=observation_days)
+    rate_limit_days = max(7, min(int(settings.rate_limit_retention_days), 365))
+    rate_limit_cutoff = now - timedelta(days=rate_limit_days)
+    observation_result = await db.execute(delete(CommunityAccountObservation).where(
+        CommunityAccountObservation.last_seen_at < observation_cutoff))
+    rate_limit_result = await db.execute(delete(RateLimitEvent).where(
+        RateLimitEvent.created_at < rate_limit_cutoff))
+    observations_removed = int(observation_result.rowcount or 0)
+    rate_limit_events_removed = int(rate_limit_result.rowcount or 0)
     candidates = (await db.execute(select(EvidenceMetadata, Incident).join(
         Incident, EvidenceMetadata.incident_id == Incident.id
     ).where(Incident.status.in_([IncidentStatus.rejected, IncidentStatus.revoked]),
@@ -688,14 +699,18 @@ async def retention_purge(x_internal_secret: str | None = Header(default=None),
         removed.append(evidence.id)
         await db.delete(evidence)
     await db.commit()
-    if removed or failed_files:
-        await audit(db, None, "privacy.evidence_retention_purge", "evidence_batch", "retention",
-            {"metadata_removed": len(removed), "files_deleted": deleted_files,
-             "files_missing": missing_files, "files_failed": failed_files})
+    if removed or failed_files or observations_removed or rate_limit_events_removed:
+        await audit(db, None, "privacy.retention_purge", "retention_batch", "retention",
+            {"evidence_metadata_removed": len(removed), "files_deleted": deleted_files,
+             "files_missing": missing_files, "files_failed": failed_files,
+             "observations_removed": observations_removed,
+             "rate_limit_events_removed": rate_limit_events_removed})
         await db.commit()
-    return {"retention_days": days, "metadata_removed": len(removed),
+    return {"evidence_retention_days": days, "evidence_metadata_removed": len(removed),
         "files_deleted": deleted_files, "files_missing": missing_files,
-        "files_failed": failed_files,
+        "files_failed": failed_files, "observation_retention_days": observation_days,
+        "observations_removed": observations_removed, "rate_limit_retention_days": rate_limit_days,
+        "rate_limit_events_removed": rate_limit_events_removed,
         "note": "Incident decisions, delivery history and audit records are retained."}
 
 @app.get("/api/v1/audit")
