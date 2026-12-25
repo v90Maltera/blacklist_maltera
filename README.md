@@ -6,7 +6,7 @@ Telegram community incident-intelligence network. This repository is an early ru
 - API: FastAPI, SQLAlchemy 2 async, PostgreSQL, Alembic
 - Bot: aiogram 3 + aiohttp
 - Web: Next.js App Router, TypeScript, Violet Pulse design system
-- Infrastructure: Docker Compose, PostgreSQL, private evidence volume
+- Infrastructure: Docker Compose, PostgreSQL, private S3-compatible evidence storage (MinIO by default)
 
 ## Current flows
 - Telegram WebApp initData signature verification.
