@@ -18,7 +18,7 @@ from .db import SessionLocal, engine, settings
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, Incident,
     IncidentCategory, IncidentStatus, EvidenceMetadata, ReviewDecision,
-    AlertDelivery, AuditEvent, RateLimitEvent,
+    AlertDelivery, AuditEvent, RateLimitEvent, NetworkRoleAssignment,
 )
 
 @asynccontextmanager
@@ -31,7 +31,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="BLACKLIST NETWORK API", version="0.3.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=list({"http://localhost:3000", settings.web_origin}),
-    allow_credentials=False, allow_methods=["GET", "POST", "OPTIONS"],
+    allow_credentials=False, allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-Internal-Secret"])
 
 async def db_session():
@@ -76,6 +76,15 @@ class Review(BaseModel):
 class Appeal(BaseModel):
     reason: str = Field(min_length=20, max_length=2000)
 
+class RoleGrant(BaseModel):
+    telegram_id: int = Field(gt=0)
+    role: str = Field(pattern="^(network_moderator|senior_moderator)$")
+
+class CommunitySettings(BaseModel):
+    network_enabled: bool | None = None
+    alerts_enabled: bool | None = None
+    observations_enabled: bool | None = None
+
 class Observation(BaseModel):
     chat_id: int
     title: str = Field(max_length=255)
@@ -103,12 +112,75 @@ async def overview(actor: Actor = Depends(current_actor), db: AsyncSession = Dep
 async def my_communities(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
     rows=(await db.execute(select(Community).join(CommunityAdmin,CommunityAdmin.community_id==Community.id).where(
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True),Community.is_active.is_(True)))).scalars().all()
-    return [{"id":str(x.id),"chat_id":x.telegram_chat_id,"title":x.title,"username":x.username} for x in rows]
+    return [{"id":str(x.id),"chat_id":x.telegram_chat_id,"title":x.title,"username":x.username,
+        "network_enabled":x.network_enabled,"alerts_enabled":x.alerts_enabled,
+        "observations_enabled":x.observations_enabled} for x in rows]
+
+@app.post("/api/v1/my-communities/{community_id}/settings")
+async def update_community_settings(community_id:uuid.UUID,payload:CommunitySettings,
+    actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)))
+    if not community: raise HTTPException(404,"Community not found")
+    admin=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
+        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
+    if not admin and actor.role!="super_admin": raise HTTPException(403,"Community administrator access required")
+    changes=payload.model_dump(exclude_unset=True)
+    for key,value in changes.items(): setattr(community,key,value)
+    await audit(db,actor.telegram_id,"community.settings_updated","community",community.id,changes)
+    await db.commit()
+    return {"updated":True,"community_id":str(community.id),"settings":{
+        "network_enabled":community.network_enabled,"alerts_enabled":community.alerts_enabled,
+        "observations_enabled":community.observations_enabled}}
+
+@app.post("/api/v1/my-communities/{community_id}/disconnect")
+async def disconnect_community(community_id:uuid.UUID,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)))
+    if not community: raise HTTPException(404,"Community not found")
+    admin=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
+        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
+    if not admin and actor.role!="super_admin": raise HTTPException(403,"Community administrator access required")
+    community.network_enabled=False
+    await audit(db,actor.telegram_id,"community.disconnected","community",community.id)
+    await db.commit()
+    return {"disconnected":True,"community_id":str(community.id)}
+
+@app.get("/api/v1/network/roles")
+async def network_roles(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_superadmin(actor)
+    rows=(await db.scalars(select(NetworkRoleAssignment).order_by(NetworkRoleAssignment.created_at.desc()))).all()
+    return [{"telegram_id":x.telegram_user_id,"role":x.role,"granted_by":x.granted_by_telegram_id,
+        "created_at":x.created_at} for x in rows]
+
+@app.post("/api/v1/network/roles",status_code=201)
+async def grant_network_role(payload:RoleGrant,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_superadmin(actor)
+    if payload.telegram_id==actor.telegram_id: raise HTTPException(400,"You cannot change your own role")
+    row=await db.scalar(select(NetworkRoleAssignment).where(NetworkRoleAssignment.telegram_user_id==payload.telegram_id))
+    previous=row.role if row else None
+    if row: row.role=payload.role; row.granted_by_telegram_id=actor.telegram_id
+    else: db.add(NetworkRoleAssignment(telegram_user_id=payload.telegram_id,role=payload.role,
+        granted_by_telegram_id=actor.telegram_id))
+    await audit(db,actor.telegram_id,"network.role_granted","telegram_user",payload.telegram_id,
+        {"previous_role":previous,"role":payload.role})
+    await db.commit()
+    return {"telegram_id":payload.telegram_id,"role":payload.role}
+
+@app.delete("/api/v1/network/roles/{telegram_id}")
+async def revoke_network_role(telegram_id:int,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_superadmin(actor)
+    row=await db.scalar(select(NetworkRoleAssignment).where(NetworkRoleAssignment.telegram_user_id==telegram_id))
+    if not row: raise HTTPException(404,"Role assignment not found")
+    role=row.role
+    await db.delete(row)
+    await audit(db,actor.telegram_id,"network.role_revoked","telegram_user",telegram_id,{"role":role})
+    await db.commit()
+    return {"revoked":True,"telegram_id":telegram_id}
 
 @app.post("/api/v1/submissions",status_code=201)
 async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: AsyncSession=Depends(db_session)):
     if not payload.acknowledgement: raise HTTPException(400,"Accuracy and evidence acknowledgement is required")
-    community=await db.scalar(select(Community).where(Community.telegram_chat_id==payload.community_chat_id,Community.is_active.is_(True)))
+    community=await db.scalar(select(Community).where(Community.telegram_chat_id==payload.community_chat_id,
+        Community.is_active.is_(True),Community.network_enabled.is_(True)))
     if not community: raise HTTPException(404,"Community is not connected")
     admin=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
@@ -318,7 +390,11 @@ async def observe(payload:Observation,x_internal_secret:str|None=Header(default=
     community=await db.scalar(select(Community).where(Community.telegram_chat_id==payload.chat_id))
     if not community:
         community=Community(telegram_chat_id=payload.chat_id,title=payload.title,username=payload.username); db.add(community); await db.flush()
-    else: community.title=payload.title; community.username=payload.username; community.is_active=True
+    else:
+        community.title=payload.title; community.username=payload.username; community.is_active=True
+    if not community.network_enabled or not community.observations_enabled:
+        await db.commit()
+        return {"recorded":False,"reason":"community_observation_disabled"}
     row=await db.scalar(select(CommunityAccountObservation).where(CommunityAccountObservation.community_id==community.id,
         CommunityAccountObservation.telegram_user_id==payload.user_id))
     if row: row.last_seen_at=datetime.now(timezone.utc)
@@ -340,7 +416,8 @@ async def next_alert(x_internal_secret:str|None=Header(default=None),db:AsyncSes
     if not item: return {"item":None}
     item.state="processing"; item.locked_at=datetime.now(timezone.utc); await db.commit()
     incident=await db.get(Incident,item.incident_id); community=await db.get(Community,item.community_id)
-    if not community or not community.is_active or (item.event_type.startswith("approved") and incident.status!=IncidentStatus.approved):
+    if not community or not community.is_active or not community.network_enabled or
+        (item.event_type.startswith("approved") and (incident.status!=IncidentStatus.approved or not community.alerts_enabled)):
         item.state="cancelled"; await db.commit(); return {"item":None}
     return {"item":{"id":str(item.id),"chat_id":community.telegram_chat_id,"event_type":item.event_type,
         "reference":incident.public_ref,"telegram_id":incident.telegram_user_id,"category":incident.category.value,
