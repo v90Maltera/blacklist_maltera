@@ -16,7 +16,9 @@ const CATEGORIES = [
   ['malicious_service','Вредоносный сервис'],
   ['other','Другое']
 ] as const;
-type Community = {id:string;chat_id:number;title:string;username?:string|null};
+type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean};
+type RoleAssignment = {telegram_id:number;role:string;granted_by:number;created_at:string};
+type AuditRow = {actor:number|null;action:string;object_type:string;object_id:string;created_at:string};
 type Incident = {reference:string;telegram_id:number;category:string;status:string;description:string;public_summary?:string|null;evidence_count?:number;created_at:string};
 type Evidence = {id:string;media_type:string;sha256:string};
 type Detail = Incident & {evidence:Evidence[]};
@@ -44,6 +46,10 @@ export default function Home() {
   const [publicSummary,setPublicSummary]=useState('');
   const [appealReasons,setAppealReasons]=useState<Record<string,string>>({});
   const [showSubmit,setShowSubmit]=useState(false);
+  const [roleAssignments,setRoleAssignments]=useState<RoleAssignment[]>([]);
+  const [auditRows,setAuditRows]=useState<AuditRow[]>([]);
+  const [roleTelegramId,setRoleTelegramId]=useState('');
+  const [roleValue,setRoleValue]=useState('network_moderator');
 
   const headers=useCallback((extra:Record<string,string>={})=>({'X-Telegram-Init-Data':initData,...extra}),[initData]);
   const loadData=useCallback(async()=>{
@@ -57,6 +63,13 @@ export default function Home() {
     const me=await meRes.json();setRole(me.role);setStats(await statsRes.json());
     if(communityRes.ok){const c=await communityRes.json();setCommunities(c);if(c.length&&!communityId)setCommunityId(String(c[0].chat_id))}
     if(mineRes.ok)setMine(await mineRes.json());
+    if(me.role==='super_admin'){
+      const [rolesRes,auditRes]=await Promise.all([
+        fetch(API+'/api/v1/network/roles',{headers:h}),fetch(API+'/api/v1/audit?limit=30',{headers:h})
+      ]);
+      if(rolesRes.ok)setRoleAssignments(await rolesRes.json());
+      if(auditRes.ok)setAuditRows(await auditRes.json());
+    } else {setRoleAssignments([]);setAuditRows([])}
     if(MOD_ROLES.includes(me.role)){
       const r=await fetch(API+'/api/v1/incidents?limit=100',{headers:h});
       if(r.ok)setIncidents(await r.json());
@@ -76,6 +89,34 @@ export default function Home() {
     if(!r.ok)throw new Error(data.detail||'Запрос не выполнен');
     return data;
   }
+  async function grantRole(e:FormEvent){
+    e.preventDefault();setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/network/roles',{method:'POST',body:JSON.stringify({telegram_id:Number(roleTelegramId),role:roleValue})});
+      setRoleTelegramId('');setNotice('Роль назначена. Пользователь получит новые права при следующем запросе к API.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось назначить роль')}
+    finally{setBusy(false)}
+  }
+  async function revokeRole(telegramId:number){
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/network/roles/'+telegramId,{method:'DELETE'});setNotice('Роль снята.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось снять роль')}
+    finally{setBusy(false)}
+  }
+  async function updateCommunity(c:Community,key:'network_enabled'|'alerts_enabled'|'observations_enabled',value:boolean){
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/my-communities/'+c.id+'/settings',{method:'POST',body:JSON.stringify({[key]:value})});
+      setNotice('Настройки сообщества обновлены.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось обновить настройки')}
+    finally{setBusy(false)}
+  }
+  async function disconnectCommunity(c:Community){
+    if(!window.confirm('Отключить '+c.title+' от BLACKLIST NETWORK?'))return;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/my-communities/'+c.id+'/disconnect',{method:'POST'});setNotice('Сообщество отключено от сети.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось отключить сообщество')}
+    finally{setBusy(false)}
+  }
+
   async function lookup(){
     setError('');setNotice('');setResult(null);
     try{setResult(await request('/api/v1/incidents/'+id))}catch(e){setError(e instanceof Error?e.message:'Ошибка проверки')}
@@ -154,8 +195,16 @@ export default function Home() {
       {result&&<div className="result"><b>Найдено записей: {result.matches.length}</b>{result.matches.map((x:any)=><div className="match" key={x.reference}><span>{x.reference} · {x.category} · {x.status}</span><p>{x.summary||'Нет публичного описания.'}</p></div>)}<small>{result.notice}</small></div>}
     </section>
 
-    <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Группы, где вы подтверждены администратором и бот подключён.</p></div><span className="count">{communities.length}</span></div>
-      {communities.length?communities.map(c=><div className="community" key={c.id}><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id}</small></div><span className="connected">CONNECTED</span></div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
+    <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Управление подключением, наблюдениями и предупреждениями.</p></div><span className="count">{communities.length}</span></div>
+      {communities.length?communities.map(c=><div className="community-card" key={c.id}>
+        <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'CONNECTED':'DISCONNECTED'}</span></div>
+        <div className="community-controls">
+          <label><input type="checkbox" checked={c.network_enabled} disabled={busy} onChange={e=>updateCommunity(c,'network_enabled',e.target.checked)}/> Участие в сети</label>
+          <label><input type="checkbox" checked={c.observations_enabled} disabled={busy||!c.network_enabled} onChange={e=>updateCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение аккаунтов</label>
+          <label><input type="checkbox" checked={c.alerts_enabled} disabled={busy||!c.network_enabled} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Новые предупреждения</label>
+          <button className="small danger-outline" disabled={busy||!c.network_enabled} onClick={()=>disconnectCommunity(c)}>Отключить от сети</button>
+        </div>
+      </div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
     </section>
 
     <section className="panel"><div className="panel-title"><div><h2><FileText/> Мои заявки</h2><p>История обращений и возможность оспорить запись.</p></div><button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть':'Новая заявка'}</button></div>
@@ -183,6 +232,17 @@ export default function Home() {
         {selected.status==='disputed'?<div className="decision-actions"><button className="approve" disabled={busy||reviewReason.trim().length<10} onClick={()=>resolveDispute('upheld')}><CheckCircle2 size={15}/> Оставить в силе</button><button className="reject" disabled={busy||reviewReason.trim().length<10} onClick={()=>resolveDispute('overturned')}><XCircle size={15}/> Отозвать запись</button></div>:<div className="decision-actions"><button className="approve" disabled={busy||reviewReason.trim().length<10||selected.evidence.length===0||publicSummary.trim().length<20} onClick={()=>review('approved')}><CheckCircle2 size={15}/> Одобрить</button><button className="secondary" disabled={busy||reviewReason.trim().length<10} onClick={()=>review('under_review')}><Clock3 size={15}/> На доработку</button><button className="reject" disabled={busy||reviewReason.trim().length<10} onClick={()=>review('rejected')}><XCircle size={15}/> Отклонить</button></div>}
         <small className="privacy-note"><LockKeyhole size={13}/> Материалы доступны только сетевым модераторам. Решение и доступ к доказательствам журналируются.</small>
       </div>:<div className="detail-placeholder"><Gavel size={28}/><b>Выберите заявку</b><span>Откройте запись слева, чтобы изучить материалы и принять решение.</span></div>}</div>
+    </section>}
+    {role==='super_admin'&&<section className="panel">
+      <div className="panel-title"><div><h2><ShieldCheck/> Управление сетевыми ролями</h2><p>Назначение модераторов и контроль административных действий.</p></div><span className="count">{roleAssignments.length}</span></div>
+      <form className="role-form" onSubmit={grantRole}>
+        <label>Telegram ID<input inputMode="numeric" value={roleTelegramId} onChange={e=>setRoleTelegramId(e.target.value.replace(/\\D/g,''))} placeholder="ID пользователя" required/></label>
+        <label>Роль<select value={roleValue} onChange={e=>setRoleValue(e.target.value)}><option value="network_moderator">Сетевой модератор</option><option value="senior_moderator">Старший модератор</option></select></label>
+        <button disabled={busy||!/^\\d{4,15}$/.test(roleTelegramId)}>Назначить роль</button>
+      </form>
+      {roleAssignments.length?roleAssignments.map(x=><div className="role-row" key={x.telegram_id}><div><b>{x.telegram_id}</b><small>{x.role.replaceAll('_',' ')} · назначил {x.granted_by}</small></div><button className="small danger-outline" disabled={busy} onClick={()=>revokeRole(x.telegram_id)}>Снять роль</button></div>):<p className="empty">Пока нет ролей, назначенных из панели.</p>}
+      <div className="audit-head"><h3>Журнал последних действий</h3><span>30 событий</span></div>
+      {auditRows.map((x,i)=><div className="audit-row" key={x.action+'-'+x.object_id+'-'+i}><div><b>{x.action}</b><small>{x.object_type} · {x.object_id} · исполнитель {x.actor??'system'}</small></div><time>{new Date(x.created_at).toLocaleString('ru-RU')}</time></div>)}
     </section>}
     <footer>© 2026 BLACKLIST NETWORK · Telegram ID идентифицирует аккаунт, а не личность человека. Отсутствие совпадений не гарантирует безопасность.</footer>
   </main>
