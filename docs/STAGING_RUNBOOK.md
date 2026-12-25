@@ -9,7 +9,9 @@ This runbook is for an isolated staging environment. Do not use real incident re
 - Configure DNS and TLS for the dashboard, API and Telegram webhook.
 - Keep PostgreSQL, RustFS and ClamAV private to the Compose network. The dashboard, API and bot ports are bound to host loopback by default.
 - Configure the host firewall so only the TLS reverse proxy is reachable from the public internet.
-- Create a private external S3-compatible bucket for off-site database backups. Use a dedicated credential with only the permissions needed to list, upload and download the backup prefix.
+- Create a private external S3-compatible bucket for off-site database backups. Use a dedicated credential with the prefix-scoped permissions in `ops/offsite-backup-iam-policy.example.json`; replace `REPLACE_WITH_PRIVATE_BUCKET` with the exact bucket name and keep the `blacklist-db/` prefix aligned with `OFFSITE_S3_PREFIX`. The template permits only prefix listing, object read/write and multipart cleanup; it does not grant bucket administration or object deletion.
+
+Enable bucket versioning and apply `ops/offsite-backup-lifecycle.example.json` as the lifecycle configuration. It expires current backups after 90 days, noncurrent versions after 30 days and aborts incomplete multipart uploads after 7 days. If versioning is disabled, remove the noncurrent-version and expired-delete-marker lifecycle rule fields before applying the policy. Confirm that the provider supports the S3 lifecycle features used by the template.
 
 ## 2. Configure secrets and public URLs
 
