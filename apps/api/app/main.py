@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, UploadFile, 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select, func, or_, and_
+from sqlalchemy import select, func, or_, and_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import Actor, current_actor, require_network_moderator, require_superadmin
@@ -97,6 +97,30 @@ class Observation(BaseModel):
 @app.get("/health")
 async def health():
     return {"status":"ok","service":"blacklist-network-api","time":datetime.now(timezone.utc)}
+
+@app.get("/health/ready")
+async def readiness(db: AsyncSession = Depends(db_session)):
+    try:
+        await db.execute(text("SELECT 1"))
+        return {"status": "ready", "database": "ok", "time": datetime.now(timezone.utc)}
+    except Exception:
+        raise HTTPException(503, "Database is not ready")
+
+@app.get("/internal/metrics")
+async def internal_metrics(x_internal_secret: str | None = Header(default=None),
+                           db: AsyncSession = Depends(db_session)):
+    check_internal(x_internal_secret)
+    async def count(query):
+        return int(await db.scalar(query) or 0)
+    return {
+        "communities_active": await count(select(func.count()).select_from(Community).where(Community.is_active.is_(True))),
+        "incidents_approved": await count(select(func.count()).select_from(Incident).where(Incident.status == IncidentStatus.approved)),
+        "incidents_pending": await count(select(func.count()).select_from(Incident).where(Incident.status.in_([IncidentStatus.pending, IncidentStatus.under_review]))),
+        "deliveries_queued": await count(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.state == "queued")),
+        "deliveries_failed": await count(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.state == "failed")),
+        "evidence_files": await count(select(func.count()).select_from(EvidenceMetadata)),
+        "privacy_requests_pending": await count(select(func.count()).select_from(PrivacyRequest).where(PrivacyRequest.status == "pending")),
+    }
 
 @app.get("/api/v1/me")
 async def me(actor: Actor = Depends(current_actor)):
