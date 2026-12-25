@@ -131,6 +131,25 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+
+  backup-offsite-restore:
+    profiles: ["offsite-restore"]
+    build: ./apps/backup
+    env_file: .env
+    environment:
+      BACKUP_DIR: /backups
+      OFFSITE_S3_ENDPOINT_URL: ${OFFSITE_S3_ENDPOINT_URL:-}
+      OFFSITE_S3_ACCESS_KEY_ID: ${OFFSITE_S3_ACCESS_KEY_ID:-}
+      OFFSITE_S3_SECRET_ACCESS_KEY: ${OFFSITE_S3_SECRET_ACCESS_KEY:-}
+      OFFSITE_S3_BUCKET: ${OFFSITE_S3_BUCKET:-}
+      OFFSITE_S3_PREFIX: ${OFFSITE_S3_PREFIX:-blacklist-db}
+      OFFSITE_S3_REGION: ${OFFSITE_S3_REGION:-us-east-1}
+      OFFSITE_S3_SSE: ${OFFSITE_S3_SSE:-AES256}
+    volumes:
+      - backup_data:/backups
+    restart: "no"
+    command: ["python", "-u", "restore_offsite.py"]
+
   backup-offsite:
     profiles: ["offsite-backup"]
     build: ./apps/backup
