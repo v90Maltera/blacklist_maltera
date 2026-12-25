@@ -307,7 +307,7 @@ export default function Home() {
     {role==='super_admin'&&<section className="panel">
       <div className="panel-title"><div><h2><ShieldCheck/> Управление сетевыми ролями</h2><p>Назначение модераторов и контроль административных действий.</p></div><span className="count">{roleAssignments.length}</span></div>
       <form className="role-form" onSubmit={grantRole}>
-        <label>Telegram ID<input inputMode="numeric" value={roleTelegramId} onChange={e=>setRoleTelegramId(e.target.value.replace(/\D/g,''))} placeholder="ID пользователя" required/></label>
+        <label>Telegram ID<input inputMode="numeric" maxLength={15} value={roleTelegramId} onChange={e=>setRoleTelegramId(e.target.value.replace(/\D/g,''))} placeholder="ID пользователя" required/></label>
         <label>Роль<select value={roleValue} onChange={e=>setRoleValue(e.target.value)}><option value="network_moderator">Сетевой модератор</option><option value="senior_moderator">Старший модератор</option></select></label>
         <button disabled={busy||!/^\d{4,15}$/.test(roleTelegramId)}>Назначить роль</button>
       </form>
