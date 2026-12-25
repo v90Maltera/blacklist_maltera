@@ -26,3 +26,11 @@ def test_network_role_assignment_is_unique_per_telegram_user():
     constraints = [c for c in Base.metadata.tables["network_role_assignments"].constraints
         if c.name == "uq_network_role_user"]
     assert len(constraints) == 1
+
+def test_privacy_request_schema_tracks_review_state():
+    from app.models import PrivacyRequest
+    columns = PrivacyRequest.__table__.c
+    assert isinstance(columns.telegram_user_id.type, BigInteger)
+    assert columns.status.default.arg == "pending"
+    assert "reviewed_by_telegram_id" in columns
+    assert "reviewed_at" in columns
