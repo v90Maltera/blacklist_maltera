@@ -53,7 +53,11 @@ def _read_stored(key: str) -> tuple[bytes, str | None]:
             if code in {"NoSuchKey", "404", "NotFound"}:
                 raise FileNotFoundError(key) from exc
             raise
-        return response["Body"].read(), response.get("ContentType")
+        body = response["Body"]
+        try:
+            return body.read(), response.get("ContentType")
+        finally:
+            body.close()
     if BACKEND != "local":
         raise RuntimeError("EVIDENCE_STORAGE_BACKEND must be local or s3")
     return (LOCAL_ROOT / key).read_bytes(), None
@@ -141,7 +145,11 @@ def get_evidence(key: str) -> bytes:
     key = _validate_key(key)
     if BACKEND == "s3":
         try:
-            payload = _client().get_object(Bucket=BUCKET, Key=key)["Body"].read()
+            body = _client().get_object(Bucket=BUCKET, Key=key)["Body"]
+            try:
+                payload = body.read()
+            finally:
+                body.close()
         except ClientError as exc:
             code = str(exc.response.get("Error", {}).get("Code", ""))
             if code in {"NoSuchKey", "404", "NotFound"}:
