@@ -74,7 +74,7 @@ services:
       CLAMAV_HOST: clamav
       CLAMAV_PORT: 3310
       CLAMAV_TIMEOUT_SECONDS: ${CLAMAV_TIMEOUT_SECONDS:-15}
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     depends_on:
       db:
@@ -96,7 +96,7 @@ services:
       API_URL: http://api:8000
       WEBHOOK_HOST: 0.0.0.0
       WEBHOOK_PORT: 8081
-    ports: ["8081:8081"]
+    ports: ["127.0.0.1:8081:8081"]
     depends_on:
       api:
         condition: service_healthy
@@ -174,10 +174,10 @@ services:
     build:
       context: ./apps/web
       args:
-        NEXT_PUBLIC_API_URL: http://localhost:8000
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
-    ports: ["3000:3000"]
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports: ["127.0.0.1:3000:3000"]
     depends_on:
       api:
         condition: service_healthy
