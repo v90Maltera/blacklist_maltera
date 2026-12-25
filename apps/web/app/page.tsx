@@ -188,7 +188,11 @@ export default function Home() {
     catch(e){setError(e instanceof Error?e.message:'Не удалось открыть заявку')}
   }
   async function review(decision:'approved'|'rejected'|'under_review'){
-    if(!selected)return;setBusy(true);setError('');setNotice('');
+    if(!selected)return;
+    const action=decision==='approved'?'Одобрить инцидент и разрешить сетевые уведомления?':decision==='rejected'?'Отклонить инцидент?':'Отправить инцидент на доработку?';
+    const impact=decision==='approved'?'После одобрения система сможет уведомлять подключённые сообщества. Убедитесь, что доказательства и нейтральное описание проверены.':'Решение будет записано в журнал модерации.';
+    if(!window.confirm(action+'\n\nЗаявка: '+selected.reference+'\n\n'+impact))return;
+    setBusy(true);setError('');setNotice('');
     try{
       await request('/api/v1/incidents/'+selected.reference+'/review',{method:'POST',body:JSON.stringify({
         decision,reason:reviewReason,public_summary:decision==='approved'?publicSummary:null
@@ -198,7 +202,10 @@ export default function Home() {
     finally{setBusy(false)}
   }
   async function resolveDispute(decision:'upheld'|'overturned'){
-    if(!selected)return;setBusy(true);setError('');
+    if(!selected)return;
+    const action=decision==='upheld'?'Оставить ранее одобренную запись в силе?':'Отозвать запись после рассмотрения оспаривания?';
+    if(!window.confirm(action+'\n\nЗаявка: '+selected.reference+'\n\nРешение и основание будут сохранены в журнале аудита.'))return;
+    setBusy(true);setError('');
     try{await request('/api/v1/incidents/'+selected.reference+'/resolve-dispute?decision='+decision+'&reason='+encodeURIComponent(reviewReason),{method:'POST'});
       setNotice('Оспаривание рассмотрено.');setSelected(null);await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось рассмотреть оспаривание')}
