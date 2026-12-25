@@ -51,6 +51,8 @@ export default function Home() {
   const [roleTelegramId,setRoleTelegramId]=useState('');
   const [roleValue,setRoleValue]=useState('network_moderator');
   const [privacyRequests,setPrivacyRequests]=useState<any[]>([]);
+  const [privacyPending,setPrivacyPending]=useState<any[]>([]);
+  const [privacyReviewNotes,setPrivacyReviewNotes]=useState<Record<string,string>>({});
   const [privacyReason,setPrivacyReason]=useState('');
 
   const headers=useCallback((extra:Record<string,string>={})=>({'X-Telegram-Init-Data':initData,...extra}),[initData]);
@@ -75,9 +77,11 @@ export default function Home() {
       if(auditRes.ok)setAuditRows(await auditRes.json());
     } else {setRoleAssignments([]);setAuditRows([])}
     if(MOD_ROLES.includes(me.role)){
+      const privacyQueue=await fetch(API+'/api/v1/privacy/requests/pending',{headers:h});
+      if(privacyQueue.ok)setPrivacyPending(await privacyQueue.json());
       const r=await fetch(API+'/api/v1/incidents?limit=100',{headers:h});
       if(r.ok)setIncidents(await r.json());
-    } else {setIncidents([]);setSelected(null)}
+    } else {setIncidents([]);setSelected(null);setPrivacyPending([])}
   },[initData,headers,communityId]);
 
   useEffect(()=>{
@@ -183,6 +187,17 @@ export default function Home() {
     catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки файла')}
   }
 
+  async function reviewPrivacyRequest(requestId:string,decision:'approve'|'reject'){
+    const note=(privacyReviewNotes[requestId]||'').trim();
+    if(note.length<10){setError('Комментарий модератора должен содержать минимум 10 символов.');return}
+    setBusy(true);setError('');setNotice('');
+    try{
+      await request('/api/v1/privacy/requests/'+requestId+'/review',{method:'POST',body:JSON.stringify({decision,note})});
+      setNotice(decision==='approve'?'Запрос одобрен. Фактическое удаление выполняется отдельно по утверждённой процедуре.':'Запрос отклонён.');
+      setPrivacyReviewNotes(v=>({...v,[requestId]:''}));await loadData();
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось рассмотреть запрос')}
+    finally{setBusy(false)}
+  }
   async function exportMyData(){
     setBusy(true);setError('');setNotice('');
     try{
@@ -258,6 +273,14 @@ export default function Home() {
       {privacyRequests.length?privacyRequests.map(x=><div className="privacy-row" key={x.id}><div><b>Запрос на удаление</b><small>{new Date(x.created_at).toLocaleString('ru-RU')}</small>{x.review_note&&<small>Комментарий: {x.review_note}</small>}</div><span className={'status status-'+x.status}>{x.status}</span></div>):<p className="empty">Запросов на удаление пока нет.</p>}
     </section>
 
+    {MOD_ROLES.includes(role)&&<section className="panel">
+      <div className="panel-title"><div><h2><LockKeyhole/> Очередь запросов на удаление</h2><p>Рассмотрение обращений по приватности. Одобрение не стирает данные автоматически.</p></div><span className="count">{privacyPending.length}</span></div>
+      {privacyPending.length?privacyPending.map(x=><div className="privacy-review" key={x.id}>
+        <div><b>Telegram ID {x.telegram_id}</b><small>{new Date(x.created_at).toLocaleString('ru-RU')}</small>{x.reason&&<p>{x.reason}</p>}</div>
+        <textarea value={privacyReviewNotes[x.id]||''} onChange={e=>setPrivacyReviewNotes(v=>({...v,[x.id]:e.target.value}))} maxLength={1500} placeholder="Обоснование решения (минимум 10 символов)"/>
+        <div className="decision-actions"><button className="approve" disabled={busy||(privacyReviewNotes[x.id]||'').trim().length<10} onClick={()=>reviewPrivacyRequest(x.id,'approve')}>Одобрить запрос</button><button className="reject" disabled={busy||(privacyReviewNotes[x.id]||'').trim().length<10} onClick={()=>reviewPrivacyRequest(x.id,'reject')}>Отклонить</button></div>
+      </div>):<p className="empty">Нет запросов, ожидающих рассмотрения.</p>}
+    </section>}
     {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Рассмотрение инцидентов, доказательств и апелляций.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
       <div className="moderation-layout"><div className="queue">{incidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small><ChevronRight size={15}/></button>)}{!incidents.length&&<p className="empty">Очередь пуста.</p>}</div>
       {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{selected.status}</span></div>
