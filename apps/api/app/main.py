@@ -256,9 +256,10 @@ async def my_submissions(limit:int=Query(50,ge=1,le=100),actor:Actor=Depends(cur
 
 @app.get("/api/v1/incidents")
 async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=1,le=100),
+                         offset:int=Query(0,ge=0,le=100000),
                          actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     require_network_moderator(actor)
-    q=select(Incident).order_by(Incident.created_at.desc()).limit(limit)
+    q=select(Incident).order_by(Incident.created_at.desc(),Incident.id.desc()).limit(limit).offset(offset)
     if status: q=q.where(Incident.status==status)
     rows=(await db.scalars(q)).all()
     return [{"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category.value,
