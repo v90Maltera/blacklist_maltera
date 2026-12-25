@@ -281,10 +281,13 @@ async def details(reference:str,actor:Actor=Depends(current_actor),db:AsyncSessi
     require_network_moderator(actor)
     x=await db.scalar(select(Incident).where(Incident.public_ref==reference))
     if not x: raise HTTPException(404,"Incident not found")
-    ev=(await db.scalars(select(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id))).all()
+    ev=(await db.scalars(select(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id).order_by(EvidenceMetadata.created_at.asc()))).all()
+    decisions=(await db.scalars(select(ReviewDecision).where(ReviewDecision.incident_id==x.id).order_by(ReviewDecision.created_at.asc(),ReviewDecision.id.asc()))).all()
     return {"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category.value,"status":x.status.value,
         "description":x.description,"public_summary":x.public_summary,
-        "evidence":[{"id":str(e.id),"media_type":e.media_type,"sha256":e.sha256} for e in ev]}
+        "evidence":[{"id":str(e.id),"media_type":e.media_type,"sha256":e.sha256,"created_at":e.created_at} for e in ev],
+        "review_history":[{"moderator_telegram_id":d.moderator_telegram_id,"previous_status":d.previous_status.value,
+            "new_status":d.new_status.value,"reason":d.reason,"created_at":d.created_at} for d in decisions]}
 
 @app.post("/api/v1/incidents/{reference}/review")
 async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
