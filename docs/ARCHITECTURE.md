@@ -8,3 +8,6 @@
 - Delivery: database-backed queue with processing lease, retry count and unique (incident, community, event type) key.
 
 The initial release is intentionally a single API + bot + web deployment. For production, move delivery to a dedicated durable queue, replace local evidence volume with private object storage, and use Telegram webhooks with secret-token verification.
+
+- `retention` service: daily scheduled call to the internal evidence-retention endpoint; configured by `RETENTION_RUN_INTERVAL_SECONDS` and `EVIDENCE_RETENTION_DAYS`.
+- Privacy console: authenticated JSON data export and tracked deletion requests; execution remains a separately audited moderation operation.
