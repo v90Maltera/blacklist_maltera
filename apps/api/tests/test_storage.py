@@ -60,12 +60,15 @@ def test_evidence_key_rotation_reencrypts_old_objects_and_is_idempotent(tmp_path
     assert storage.rotate_evidence_key("rotate.bin") is False
 
 
-def test_key_rotation_leaves_legacy_plaintext_unchanged(tmp_path, monkeypatch):
+def test_key_rotation_encrypts_legacy_plaintext(tmp_path, monkeypatch):
     key = Fernet.generate_key()
     monkeypatch.setattr(storage, "BACKEND", "local")
     monkeypatch.setattr(storage, "LOCAL_ROOT", Path(tmp_path))
     monkeypatch.setattr(storage, "FERNET_KEYS", [Fernet(key)])
     monkeypatch.setattr(storage, "FERNET", Fernet(key))
     (Path(tmp_path) / "legacy.bin").write_bytes(b"legacy evidence")
-    assert storage.rotate_evidence_key("legacy.bin") is False
+    assert storage.rotate_evidence_key("legacy.bin") is True
+    stored = (Path(tmp_path) / "legacy.bin").read_bytes()
+    assert stored.startswith(storage.ENCRYPTION_MARKER)
     assert storage.get_evidence("legacy.bin") == b"legacy evidence"
+    assert storage.rotate_evidence_key("legacy.bin") is False
