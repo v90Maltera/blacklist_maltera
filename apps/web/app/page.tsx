@@ -22,7 +22,8 @@ type AuditRow = {actor:number|null;action:string;object_type:string;object_id:st
 type Incident = {reference:string;telegram_id:number;category:string;status:string;description:string;public_summary?:string|null;evidence_count?:number;created_at:string};
 type Evidence = {id:string;media_type:string;sha256:string;created_at?:string};
 type ReviewHistory = {moderator_telegram_id:number;previous_status:string;new_status:string;reason:string;created_at:string};
-type Detail = Incident & {evidence:Evidence[];review_history:ReviewHistory[]};
+type DeliveryHistory = {id:string;community_title:string;community_username?:string|null;event_type:string;state:string;attempts:number;last_error?:string|null;telegram_message_id?:number|null;created_at:string;delivered_at?:string|null};
+type Detail = Incident & {evidence:Evidence[];review_history:ReviewHistory[];delivery_history:DeliveryHistory[];delivery_history_total:number};
 type Stats = {connected_communities:number;approved_incidents:number;pending_reviews:number;queued_alerts:number};
 
 export default function Home() {
@@ -348,6 +349,14 @@ export default function Home() {
         <h4>Описание заявителя</h4><p className="description">{selected.description}</p>
         <h4>История рассмотрения ({selected.review_history?.length||0})</h4>
         {selected.review_history?.length?selected.review_history.map((entry,index)=><div className="review-history-item" key={entry.created_at+'-'+index}><div><b>{statusLabel(entry.previous_status)} → {statusLabel(entry.new_status)}</b><small>{new Date(entry.created_at).toLocaleString('ru-RU')} · модератор {entry.moderator_telegram_id}</small></div><p>{entry.reason}</p></div>):<p className="empty">Ранее решений по этой заявке не было.</p>}
+        <h4>Доставка уведомлений ({selected.delivery_history?.length||0}{selected.delivery_history_total>100?'/'+selected.delivery_history_total:''})</h4>
+        {selected.delivery_history?.length?selected.delivery_history.map(item=><div className="delivery-history-item" key={item.id}>
+          <div className="delivery-history-top"><b>{item.community_title}{item.community_username?' · @'+item.community_username:''}</b><span className={'delivery-state delivery-'+item.state}>{({queued:'В очереди',processing:'Отправляется',delivered:'Доставлено',failed:'Ошибка',cancelled:'Отменено'} as Record<string,string>)[item.state]||item.state}</span></div>
+          <small>{({approved:'Первичное уведомление',disputed:'Уведомление об оспаривании',revoked:'Уведомление об отзыве',upheld:'Подтверждение решения',approved_join:'Уведомление при вступлении'} as Record<string,string>)[item.event_type.split('_').slice(0,item.event_type.startsWith('approved_join')?2:1).join('_')]||item.event_type} · создано {new Date(item.created_at).toLocaleString('ru-RU')}</small>
+          <div className="delivery-meta"><span>Попыток: {item.attempts}</span>{item.delivered_at?<span>Доставлено: {new Date(item.delivered_at).toLocaleString('ru-RU')}</span>:null}{item.telegram_message_id?<span>Сообщение: {item.telegram_message_id}</span>:null}</div>
+          {item.last_error?<p className="delivery-error">Последняя ошибка: {item.last_error}</p>:null}
+        </div>):<p className="empty">Уведомления по этой заявке ещё не создавались.</p>}
+        {selected.delivery_history_total>selected.delivery_history.length?<p className="empty">Показаны последние 100 событий доставки.</p>:null}
         <h4>Доказательства ({selected.evidence.length})</h4>
         {selected.evidence.length?selected.evidence.map(ev=><button className="evidence-file" key={ev.id} onClick={()=>downloadEvidence(ev)}><Paperclip size={15}/>{ev.media_type}<small>{ev.sha256.slice(0,12)}…</small><span>Скачать</span></button>):<p className="empty">Файлы ещё не приложены. Одобрение невозможно без доказательства.</p>}
         <label className="review-label">Нейтральное краткое описание для уведомления<textarea value={publicSummary} onChange={e=>setPublicSummary(e.target.value)} maxLength={300} minLength={20} placeholder="Только проверяемые факты, без оскорблений и выводов о личности."/></label>
