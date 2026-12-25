@@ -14,7 +14,10 @@ def download_backup(remote_key: str) -> Path:
         raise RuntimeError("OFFSITE_S3_BUCKET is required")
     prefix = os.getenv("OFFSITE_S3_PREFIX", "blacklist-db")
     filename = Path(remote_key).name
-    expected_key = object_key(filename, prefix)
+    try:
+        expected_key = object_key(filename, prefix)
+    except ValueError as exc:
+        raise ValueError("Pass a valid backup filename or its exact configured object key") from exc
     if remote_key not in {filename, expected_key}:
         raise ValueError("Pass a backup filename or its exact configured object key")
 
