@@ -17,7 +17,7 @@
 - [x] Add live moderator role assignment/revocation, community settings and disconnect controls
 - [x] Add account data export, deletion-request review workflow and evidence retention purge endpoint (cron-triggered)
 - [x] Add scheduled evidence retention worker and privacy controls to the dashboard
-- [ ] Add signed webhook deployment and operational health checks
+- [x] Add Telegram webhook mode with secret-token validation and database readiness checks
 - [ ] Move evidence to private S3-compatible object storage with malware scanning
 - [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
 - [ ] Add alert delivery notifications and automated backup restore drills
