@@ -15,3 +15,6 @@
 
 .privacy-actions{display:flex;gap:10px;margin:18px 0 14px}.privacy-request-label{display:flex;flex-direction:column;gap:7px;color:#d6c8e3;font-size:11px;margin:12px 0}.privacy-request-label textarea{width:100%;min-height:72px;resize:vertical;background:#0c0812;border:1px solid #3b2b48;border-radius:8px;padding:11px;color:var(--text);font:inherit}.privacy-delete{min-height:38px;padding:0 13px}.privacy-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.privacy-row b,.privacy-row small{display:block}.privacy-row small{color:var(--muted);font-size:10px;margin-top:4px}
 .privacy-review{padding:15px 0;border-bottom:1px solid var(--line)}.privacy-review>b,.privacy-review small{display:block}.privacy-review small{color:var(--muted);font-size:10px;margin-top:5px}.privacy-review p{color:#c8bbd1;font-size:12px;line-height:1.5}.privacy-review textarea{width:100%;min-height:60px;background:#0c0812;border:1px solid #3b2b48;border-radius:8px;padding:10px;color:var(--text);font:inherit;resize:vertical;margin-top:10px}.privacy-review .decision-actions{margin-top:8px}
+
+.privacy-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:520px){.privacy-row{align-items:flex-start}.privacy-row-actions{justify-content:flex-end}}
