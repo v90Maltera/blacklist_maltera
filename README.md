@@ -1,6 +1,6 @@
 # BLACKLIST NETWORK
 
-Telegram community incident-intelligence network. This repository is an early runnable foundation, not a production-ready public service.
+Telegram community incident-intelligence network. This repository is an early runnable foundation, not a production-ready public service. See `SECURITY.md` for responsible vulnerability reporting and `docs/DATA_HANDLING.md` for the internal data map.
 
 ## Stack
 - API: FastAPI, SQLAlchemy 2 async, PostgreSQL, Alembic
