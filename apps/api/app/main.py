@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import Actor, current_actor, require_network_moderator, require_superadmin
 from .db import SessionLocal, engine, settings
 from .storage import delete_evidence, get_evidence, put_evidence
+from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, Incident,
     IncidentCategory, IncidentStatus, EvidenceMetadata, ReviewDecision,
@@ -370,6 +371,16 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
     data=await file.read(settings.evidence_max_bytes+1)
     if not data or len(data)>settings.evidence_max_bytes or not data.startswith(allowed[file.content_type]):
         raise HTTPException(415,"Evidence is invalid or exceeds the size limit")
+    try:
+        await asyncio.to_thread(scan_bytes, data)
+    except MalwareDetected:
+        await audit(db, actor.telegram_id, "evidence.malware_rejected", "incident", x.id,
+            {"media_type": file.content_type, "size_bytes": len(data)})
+        await db.commit()
+        raise HTTPException(422, "The uploaded file was flagged by malware scanning and was rejected")
+    except ScannerUnavailable:
+        log.exception("Malware scanner unavailable; evidence upload blocked")
+        raise HTTPException(503, "Evidence cannot be accepted because malware scanning is unavailable")
     key=uuid.uuid4().hex+".bin"
     try:
         await asyncio.to_thread(put_evidence, key, data, file.content_type)
@@ -604,31 +615,36 @@ async def retention_purge(x_internal_secret: str | None = Header(default=None),
     ).where(Incident.status.in_([IncidentStatus.rejected, IncidentStatus.revoked]),
         EvidenceMetadata.created_at < cutoff).order_by(EvidenceMetadata.created_at.asc()).limit(100))).all()
     removed = []
+    deleted_files = 0
+    missing_files = 0
+    failed_files = 0
     for evidence, incident in candidates:
         active_delivery = await db.scalar(select(AlertDelivery.id).where(
             AlertDelivery.incident_id == incident.id,
             AlertDelivery.state.in_(["queued", "processing"])))
         if active_delivery:
             continue
-        removed.append((evidence.id, evidence.storage_key))
-        await db.delete(evidence)
-    await db.commit()
-    deleted_files = 0
-    missing_files = 0
-    for evidence_id, storage_key in removed:
+        # Delete the object first. Keep its metadata if storage is unavailable so
+        # the next retention run can retry instead of orphaning an untracked file.
         try:
-            await asyncio.to_thread(delete_evidence, storage_key)
+            await asyncio.to_thread(delete_evidence, evidence.storage_key)
             deleted_files += 1
         except FileNotFoundError:
             missing_files += 1
         except Exception:
-            log.exception("Evidence object cleanup failed for metadata %s", evidence_id)
+            failed_files += 1
+            log.exception("Evidence object cleanup failed for metadata %s", evidence.id)
+            continue
+        removed.append(evidence.id)
+        await db.delete(evidence)
+    await db.commit()
     if removed:
         await audit(db, None, "privacy.evidence_retention_purge", "evidence_batch", "retention",
             {"metadata_removed": len(removed), "files_deleted": deleted_files, "files_missing": missing_files})
         await db.commit()
     return {"retention_days": days, "metadata_removed": len(removed),
         "files_deleted": deleted_files, "files_missing": missing_files,
+        "files_failed": failed_files,
         "note": "Incident decisions, delivery history and audit records are retained."}
 
 @app.get("/api/v1/audit")
