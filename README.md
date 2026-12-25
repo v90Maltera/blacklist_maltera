@@ -75,6 +75,29 @@ GitHub Actions validates Python API, migration and off-site backup tests, bot co
 Polling is the default for local development. For production, set `BOT_MODE=webhook`, configure `WEBHOOK_BASE_URL` to the public HTTPS URL, set a unique `WEBHOOK_SECRET` (A–Z, a–z, 0–9, `_`, `-`), and configure a TLS-terminating reverse proxy to forward `WEBHOOK_PATH` to the bot service on port 8081. Do not expose the webhook over plain HTTP on the public internet. Keep the webhook secret private and rotate it if exposed.
 
 
+### Restore a dump from off-site S3 storage
+
+Download and verify a named dump into the shared backup volume:
+
+```sh
+docker compose --profile offsite-restore run --rm backup-offsite-restore \
+  python -u restore_offsite.py --key blacklist-YYYYMMDDTHHMMSSZ.dump
+```
+
+Then stop all database writers and run the destructive restore helper in a one-shot backup container:
+
+```sh
+docker compose stop api bot retention backup backup-offsite
+
+docker compose run --rm --no-deps -e CONFIRM_RESTORE=YES backup \
+  /bin/sh /ops/restore.sh /backups/blacklist-YYYYMMDDTHHMMSSZ.dump
+
+docker compose up -d api bot retention backup
+```
+
+Add `--profile offsite-backup` to the final `up` command if off-site replication should resume. Verify `/health/ready`, API logs and representative evidence downloads before reopening traffic.
+
+
 ### Rotate the evidence encryption key
 
 Before rotating, take a fresh PostgreSQL backup and a snapshot/backup of the evidence bucket or local evidence volume.
