@@ -24,7 +24,7 @@ def scan_bytes(data: bytes) -> str:
                 chunk = data[offset:offset + 64 * 1024]
                 conn.sendall(struct.pack("!I", len(chunk)) + chunk)
             conn.sendall(struct.pack("!I", 0))
-            response = conn.recv(4096).decode("utf-8", errors="replace").strip()
+            response = conn.recv(4096).decode("utf-8", errors="replace").strip().rstrip("\\0")
     except (OSError, TimeoutError, ValueError) as exc:
         raise ScannerUnavailable("Malware scanner is unavailable") from exc
 
