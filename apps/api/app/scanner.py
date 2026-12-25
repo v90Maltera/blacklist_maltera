@@ -19,12 +19,12 @@ def scan_bytes(data: bytes) -> str:
     try:
         with socket.create_connection((host, port), timeout=timeout) as conn:
             conn.settimeout(timeout)
-            conn.sendall(b"zINSTREAM\\0")
+            conn.sendall(b"zINSTREAM\0")
             for offset in range(0, len(data), 64 * 1024):
                 chunk = data[offset:offset + 64 * 1024]
                 conn.sendall(struct.pack("!I", len(chunk)) + chunk)
             conn.sendall(struct.pack("!I", 0))
-            response = conn.recv(4096).decode("utf-8", errors="replace").strip().rstrip("\\0")
+            response = conn.recv(4096).decode("utf-8", errors="replace").strip().rstrip("\0")
     except (OSError, TimeoutError, ValueError) as exc:
         raise ScannerUnavailable("Malware scanner is unavailable") from exc
 
