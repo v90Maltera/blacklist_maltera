@@ -18,7 +18,8 @@
 - [x] Add account data export, deletion-request review workflow and evidence retention purge endpoint (cron-triggered)
 - [x] Add scheduled evidence retention worker and privacy controls to the dashboard
 - [x] Add Telegram webhook mode with secret-token validation and database readiness checks
-- [ ] Move evidence to private S3-compatible object storage with malware scanning
+- [x] Move evidence to private S3-compatible object storage (MinIO default; external S3-compatible endpoints supported)
+- [ ] Add malware scanning before evidence persistence
 - [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
 - [x] Add Telegram operations notifications for permanently failed alert deliveries
 - [ ] Perform automated backup restore drills in isolated staging
