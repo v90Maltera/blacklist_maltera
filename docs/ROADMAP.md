@@ -1,0 +1,19 @@
+# Roadmap
+
+## Foundation
+- [x] Telegram WebApp initData verification
+- [x] Community and account observation schema
+- [x] Central incident review states
+- [x] Private evidence metadata and storage flow
+- [x] Alert delivery queue and correction events
+- [x] Violet Pulse dashboard shell
+- [x] Docker Compose and CI baseline
+
+## Next engineering milestones
+- [ ] Complete moderator workflows in the web UI (evidence upload, decision reasons, appeal review)
+- [ ] Add rate limits and anti-abuse controls to report, lookup and appeal endpoints
+- [ ] Add retention schedules, user data export/deletion and community disconnect
+- [ ] Add signed webhook deployment and operational health checks
+- [ ] Move evidence to private S3-compatible object storage with malware scanning
+- [ ] Add metrics, alerting, backup automation and restore drills
+- [ ] Complete legal/privacy review before accepting live reports
