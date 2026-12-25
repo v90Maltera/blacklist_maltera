@@ -74,6 +74,22 @@ Python schema/auth tests and TSX syntax checks were run in the authoring environ
 Polling is the default for local development. For production, set `BOT_MODE=webhook`, configure `WEBHOOK_BASE_URL` to the public HTTPS URL, set a unique `WEBHOOK_SECRET` (A–Z, a–z, 0–9, `_`, `-`), and configure a TLS-terminating reverse proxy to forward `WEBHOOK_PATH` to the bot service on port 8081. Do not expose the webhook over plain HTTP on the public internet. Keep the webhook secret private and rotate it if exposed.
 
 
+### Migrate existing MinIO evidence to RustFS
+
+If an older deployment already has evidence in MinIO, do not delete its container or volume and do not run `docker compose down -v`. Start the new RustFS-backed stack while the old S3 endpoint is still reachable, then run the non-destructive copy from the API container:
+
+```sh
+docker compose exec \
+  -e LEGACY_S3_ENDPOINT_URL=http://[old-minio-host]:9000 \
+  -e LEGACY_S3_ACCESS_KEY_ID=[old-access-key] \
+  -e LEGACY_S3_SECRET_ACCESS_KEY=[old-secret-key] \
+  -e LEGACY_S3_BUCKET=blacklist-evidence \
+  api python scripts/migrate_s3_objects.py
+```
+
+The migration copies every object, verifies SHA-256 after upload, skips identical destination objects, and never deletes the source. Existing legacy objects remain readable but are not retroactively Fernet-encrypted. Verify evidence downloads and object counts before archiving the old MinIO volume. Keep that volume and a database backup until verification is complete.
+
+
 ### Restore a database backup
 
 Restore is destructive. First stop API and bot writers, verify the selected dump, and take a fresh backup. Then run the restore helper from the backup container with an explicit file path and confirmation:
