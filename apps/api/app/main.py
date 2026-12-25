@@ -423,6 +423,29 @@ async def deactivate_community(chat_id:int,x_internal_secret:str|None=Header(def
     if x: x.is_active=False; await db.commit()
     return {"deactivated":bool(x)}
 
+@app.post("/internal/communities/reconnected")
+async def community_reconnected(chat_id:int,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+    check_internal(x_internal_secret)
+    community=await db.scalar(select(Community).where(Community.telegram_chat_id==chat_id))
+    if not community:
+        raise HTTPException(404,"Community not registered")
+    community.is_active=True
+    # Retry corrections that could not be delivered while the bot was absent.
+    rows=(await db.scalars(select(AlertDelivery).where(
+        AlertDelivery.community_id==community.id,
+        AlertDelivery.event_type.not_like("approved%"),
+        AlertDelivery.state.in_(["failed","cancelled"])
+    ))).all()
+    for row in rows:
+        row.state="queued"
+        row.attempts=0
+        row.locked_at=None
+        row.last_error=None
+    await audit(db,None,"community.reconnected","community",community.id,
+        {"correction_deliveries_requeued":len(rows)})
+    await db.commit()
+    return {"reconnected":True,"correction_deliveries_requeued":len(rows)}
+
 @app.post("/internal/community-admins")
 async def sync_admin(chat_id:int,user_id:int,is_admin:bool=True,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
     check_internal(x_internal_secret)
