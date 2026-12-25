@@ -1,6 +1,6 @@
 # Architecture
 
-- `apps/bot`: aiogram long-polling observer and delivery worker.
+- `apps/bot`: aiogram observer and delivery worker; supports long polling for development and Telegram webhooks for production.
 - `apps/api`: FastAPI service, Telegram WebApp authentication, role checks, SQLAlchemy persistence, moderation and internal bot endpoints.
 - `apps/web`: Next.js Mini App / Network Console, Violet Pulse palette.
 - PostgreSQL: communities, admins, observations, incidents, evidence metadata, decisions, deliveries and audit events.
@@ -14,3 +14,5 @@ The initial release is intentionally a single API + bot + web deployment. For pr
 
 - Readiness is exposed at `/health/ready` and checks the database connection; `/internal/metrics` provides authenticated operational counters.
 - `backup` service runs scheduled PostgreSQL custom-format dumps into the persistent `backup_data` volume and rotates old files by `BACKUP_RETENTION_DAYS`. Backups must be copied off-host and restore-tested before production use.
+
+- Webhook mode is enabled with `BOT_MODE=webhook`, a public HTTPS `WEBHOOK_BASE_URL`, a Telegram-safe `WEBHOOK_SECRET`, and a TLS-terminating reverse proxy forwarding `WEBHOOK_PATH` to bot port 8081. Polling remains the default for local development.
