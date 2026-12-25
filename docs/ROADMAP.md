@@ -11,37 +11,42 @@
 - [x] Violet Pulse dashboard shell
 - [x] Docker Compose and CI baseline
 
-## Next engineering milestones
+## Engineering milestones
 - [x] Moderator workspace: incident queue, private evidence review, approval/rejection and dispute resolution
 - [x] Community-admin incident submission, evidence upload and submitter history
 - [x] Submitter appeal flow and community correction notifications
-- [x] Add persistent rate limits for submissions, ID lookups, appeals and evidence uploads; cap evidence at five files per incident
-- [x] Add live moderator role assignment/revocation, community settings and disconnect controls
-- [x] Add account data export, deletion-request review workflow and evidence retention purge endpoint (cron-triggered)
-- [x] Add an idempotent Alembic migration for the privacy request workflow on existing installations
-- [x] Document stored data categories, access boundaries, retention behavior and unresolved privacy decisions
-- [x] Add scheduled evidence, stale-observation and rate-limit-event retention with privacy controls in the dashboard
-- [x] Add timestamp indexes for bounded retention cleanup scans
-- [x] Add Telegram webhook mode with secret-token validation and database readiness checks
-- [x] Preserve correction delivery across community disconnects and requeue corrections when the bot is re-added
-- [x] Restrict evidence uploads by incident state and clean up objects after failed metadata writes
-- [x] Move evidence to private S3-compatible object storage (RustFS default; external S3-compatible endpoints supported)
-- [x] Encrypt evidence payloads with an application-managed Fernet key before local or S3 persistence
-- [x] Add a resumable evidence encryption key-rotation procedure with legacy plaintext migration
-- [x] Add a checksum-verified, non-destructive migration path for legacy MinIO/S3 evidence objects
-- [x] Scope the API's RustFS identity to the evidence bucket instead of using root credentials
-- [x] Add fail-closed ClamAV malware scanning before evidence persistence
-- [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
-- [x] Add optional HTTPS S3-compatible off-site backup replication with SHA-256 verification and server-side encryption
-- [x] Add SHA-256-verified off-site dump download for disaster recovery
-- [x] Add Telegram operations notifications for permanently failed alert deliveries
-- [x] Add disposable PostgreSQL backup/restore regression drill to CI
-- [x] Add an isolated staging deployment and validation runbook
-- [x] Add a repeatable staging smoke-check script for readiness, encrypted evidence storage and ClamAV
-- [x] Add least-privilege off-site backup IAM and lifecycle policy templates with regression tests
+- [x] Persistent rate limits for submissions, ID lookups, appeals and evidence uploads
+- [x] Live moderator role assignment/revocation, community settings and disconnect controls
+- [x] Account data export, deletion-request review workflow and evidence retention purge endpoint
+- [x] Idempotent Alembic migrations for privacy requests and retention indexes
+- [x] Data-handling map, access boundaries and current retention behavior
+- [x] Telegram webhook mode with secret-token validation and database readiness checks
+- [x] Correction delivery across community disconnects and retry on bot re-add
+- [x] Evidence upload state restrictions and cleanup after failed metadata writes
+- [x] Private S3-compatible evidence storage (RustFS default; external S3-compatible endpoints supported)
+- [x] Fernet evidence encryption and resumable key rotation with legacy plaintext migration
+- [x] Checksum-verified, non-destructive legacy MinIO/S3 migration
+- [x] Bucket-scoped RustFS API identity
+- [x] Fail-closed ClamAV malware scanning
+- [x] Operational metrics, database readiness and scheduled PostgreSQL backups
+- [x] Optional HTTPS S3-compatible off-site backup replication with SHA-256 verification
+- [x] SHA-256-verified off-site dump download for disaster recovery
+- [x] Telegram operations notifications for permanently failed alert deliveries
+- [x] Disposable PostgreSQL backup/restore regression drill in CI
+- [x] Staging deployment and validation runbook
+- [x] Repeatable staging smoke-check script for readiness, encrypted evidence storage and ClamAV
+- [x] Least-privilege off-site backup IAM and lifecycle policy templates
+- [x] Draft privacy notice and terms of service for legal completion/review
+- [x] Moderator policy for evidence quality, independent decisions, appeals and corrections
+- [x] Security incident response runbook
+- [x] Caddy TLS reverse-proxy example and production readiness checklist
+
+## External / production gates
+- [ ] Complete and approve legal/privacy review; publish final privacy notice and terms
+- [ ] Approve and implement deletion/anonymization execution policy (approval currently records a decision only)
 - [ ] Configure and validate a real external backup bucket with lifecycle retention
-- [ ] Perform a production-like staging restore drill
-- [x] Add a live EICAR/clean-payload ClamAV smoke-test script
-- [x] Add scheduled/manual integration workflow for clean-file acceptance and EICAR malware rejection against ClamAV
+- [ ] Provision staging host, DNS, TLS, firewall, secrets and monitoring
+- [ ] Perform a production-like staging restore and evidence-key recovery drill
 - [ ] Validate ClamAV signature freshness and scanner recovery in staging
-- [ ] Complete legal/privacy review before accepting live reports
+- [ ] Complete independent security assessment and penetration testing
+- [ ] Establish operational contacts, access reviews and incident-response exercise
