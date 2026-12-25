@@ -73,13 +73,18 @@ def _write_stored(key: str, payload: bytes, content_type: str | None = None) -> 
         raise RuntimeError("EVIDENCE_STORAGE_BACKEND must be local or s3")
     LOCAL_ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = LOCAL_ROOT / key
-    with tempfile.NamedTemporaryFile(mode="wb", dir=LOCAL_ROOT, prefix=".rotate-", delete=False) as output:
-        temp_path = Path(output.name)
-        os.chmod(temp_path, 0o600)
-        output.write(payload)
-        output.flush()
-        os.fsync(output.fileno())
-    os.replace(temp_path, target)
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", dir=LOCAL_ROOT, prefix=".rotate-", delete=False) as output:
+            temp_path = Path(output.name)
+            os.chmod(temp_path, 0o600)
+            output.write(payload)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temp_path, target)
+    finally:
+        if temp_path is not None and temp_path.exists():
+            temp_path.unlink()
 
 
 def rotate_evidence_key(key: str) -> bool:
