@@ -74,6 +74,10 @@ jobs:
               BACKUP_ONCE=1 BACKUP_DIR=/workspace/.ci-backups sh ops/backup.sh
               backup_file="$(find /workspace/.ci-backups -type f -name "blacklist-*.dump" | head -n 1)"
               test -n "$backup_file"
+              if sh ops/restore.sh "$backup_file"; then
+                echo "Restore unexpectedly bypassed the confirmation guard" >&2
+                exit 1
+              fi
               psql -v ON_ERROR_STOP=1 -c "DROP TABLE restore_probe"
               CONFIRM_RESTORE=YES sh ops/restore.sh "$backup_file"
               psql -v ON_ERROR_STOP=1 -Atqc "SELECT id FROM restore_probe WHERE id = 73" | grep -qx "73"
