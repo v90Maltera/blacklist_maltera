@@ -56,3 +56,11 @@ External object storage, malware scanning, retention/deletion automation, comple
 
 ## Validation
 Python schema/auth tests and TSX syntax checks were run in the authoring environment. Full Next.js install/build and Docker Compose startup were not run because npm network access and Docker were unavailable.
+
+
+## Operations
+
+- `/health` is a liveness check; `/health/ready` verifies database readiness.
+- `/internal/metrics` requires `X-Internal-Secret` and returns operational counters.
+- Compose starts a daily PostgreSQL backup worker. Dumps are stored in the `backup_data` volume and rotated after `BACKUP_RETENTION_DAYS` (default 14). This local volume is not an off-site backup; copy dumps to independent storage and perform restore drills before production.
+- The retention worker runs the evidence cleanup endpoint daily; configure `EVIDENCE_RETENTION_DAYS` and `RETENTION_RUN_INTERVAL_SECONDS`.
