@@ -635,6 +635,23 @@ async def my_privacy_requests(actor: Actor = Depends(current_actor), db: AsyncSe
     return [{"id": str(x.id), "type": x.request_type, "status": x.status, "reason": x.reason,
         "review_note": x.review_note, "created_at": x.created_at, "reviewed_at": x.reviewed_at} for x in rows]
 
+@app.delete("/api/v1/privacy/requests/{request_id}")
+async def withdraw_privacy_request(request_id: uuid.UUID, actor: Actor = Depends(current_actor),
+                                   db: AsyncSession = Depends(db_session)):
+    row = await db.scalar(select(PrivacyRequest).where(
+        PrivacyRequest.id == request_id,
+        PrivacyRequest.telegram_user_id == actor.telegram_id
+    ).with_for_update())
+    if not row:
+        raise HTTPException(404, "Privacy request not found")
+    if row.status != "pending":
+        raise HTTPException(409, "Only pending privacy requests can be withdrawn")
+    row.status = "withdrawn"
+    await audit(db, actor.telegram_id, "privacy.request_withdrawn", "privacy_request", row.id)
+    await db.commit()
+    return {"id": str(row.id), "status": row.status, "message": "The pending request was withdrawn; no account data was deleted."}
+
+
 @app.get("/api/v1/privacy/requests/pending")
 async def pending_privacy_requests(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
     require_network_moderator(actor)
