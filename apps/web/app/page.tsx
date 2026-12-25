@@ -1,28 +1,189 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { ShieldCheck, Search, Users, Activity, AlertTriangle, Fingerprint, Network, LockKeyhole } from 'lucide-react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { ShieldCheck, Search, Users, Activity, AlertTriangle, Fingerprint, Network, LockKeyhole, FileText, Upload, Clock3, CheckCircle2, XCircle, RefreshCw, ChevronRight, Paperclip, Gavel, Send, Building2 } from 'lucide-react';
 
-declare global { interface Window { Telegram?: { WebApp?: { initData: string; ready(): void; expand(): void } } } }
+declare global {
+  interface Window { Telegram?: { WebApp?: { initData: string; ready(): void; expand(): void } } }
+}
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const MOD_ROLES = ['network_moderator','senior_moderator','super_admin'];
+const CATEGORIES = [
+  ['impersonation','Имитация личности / проекта'],
+  ['payment_fraud','Мошенничество с оплатой'],
+  ['phishing','Фишинг'],
+  ['fake_escrow','Поддельный гарант'],
+  ['malicious_service','Вредоносный сервис'],
+  ['other','Другое']
+] as const;
+type Community = {id:string;chat_id:number;title:string;username?:string|null};
+type Incident = {reference:string;telegram_id:number;category:string;status:string;description:string;public_summary?:string|null;evidence_count?:number;created_at:string};
+type Evidence = {id:string;media_type:string;sha256:string};
+type Detail = Incident & {evidence:Evidence[]};
+type Stats = {connected_communities:number;approved_incidents:number;pending_reviews:number;queued_alerts:number};
 
 export default function Home() {
   const [initData,setInitData]=useState('');
   const [role,setRole]=useState('guest');
-  const [stats,setStats]=useState<any>(null);
+  const [stats,setStats]=useState<Stats|null>(null);
+  const [communities,setCommunities]=useState<Community[]>([]);
+  const [mine,setMine]=useState<Incident[]>([]);
+  const [incidents,setIncidents]=useState<Incident[]>([]);
+  const [selected,setSelected]=useState<Detail|null>(null);
   const [id,setId]=useState('');
   const [result,setResult]=useState<any>(null);
   const [error,setError]=useState('');
-  const [incidents,setIncidents]=useState<any[]>([]);
-  useEffect(()=>{const app=window.Telegram?.WebApp;if(app?.initData){app.ready();app.expand();setInitData(app.initData)}else setError('Откройте приложение через Telegram для авторизации.')},[]);
-  useEffect(()=>{if(!initData)return;const headers={'X-Telegram-Init-Data':initData};Promise.all([fetch(API+'/api/v1/me',{headers}),fetch(API+'/api/v1/overview',{headers})]).then(async([m,s])=>{if(!m.ok||!s.ok)throw new Error('Не удалось подключиться к API');const me=await m.json();setRole(me.role);setStats(await s.json());if(['network_moderator','senior_moderator','super_admin'].includes(me.role)){const r=await fetch(API+'/api/v1/incidents?limit=8',{headers});if(r.ok)setIncidents(await r.json())}}).catch(e=>setError(e.message))},[initData]);
-  async function lookup(){setError('');setResult(null);try{const r=await fetch(API+'/api/v1/incidents/'+id,{headers:{'X-Telegram-Init-Data':initData}});const data=await r.json();if(!r.ok)throw new Error(data.detail||'Ошибка проверки');setResult(data)}catch(e){setError(e instanceof Error?e.message:'Ошибка API')}}
-  return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>GLOBAL TELEGRAM TRUST SYSTEM</small></div></div><span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
+  const [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [communityId,setCommunityId]=useState('');
+  const [targetId,setTargetId]=useState('');
+  const [category,setCategory]=useState('payment_fraud');
+  const [description,setDescription]=useState('');
+  const [evidence,setEvidence]=useState<File|null>(null);
+  const [reviewReason,setReviewReason]=useState('');
+  const [publicSummary,setPublicSummary]=useState('');
+  const [appealReasons,setAppealReasons]=useState<Record<string,string>>({});
+  const [showSubmit,setShowSubmit]=useState(false);
+
+  const headers=useCallback((extra:Record<string,string>={})=>({'X-Telegram-Init-Data':initData,...extra}),[initData]);
+  const loadData=useCallback(async()=>{
+    if(!initData)return;
+    const h=headers();
+    const [meRes,statsRes,communityRes,mineRes]=await Promise.all([
+      fetch(API+'/api/v1/me',{headers:h}),fetch(API+'/api/v1/overview',{headers:h}),
+      fetch(API+'/api/v1/my-communities',{headers:h}),fetch(API+'/api/v1/my-submissions',{headers:h})
+    ]);
+    if(!meRes.ok||!statsRes.ok)throw new Error('Не удалось подключиться к API');
+    const me=await meRes.json();setRole(me.role);setStats(await statsRes.json());
+    if(communityRes.ok){const c=await communityRes.json();setCommunities(c);if(c.length&&!communityId)setCommunityId(String(c[0].chat_id))}
+    if(mineRes.ok)setMine(await mineRes.json());
+    if(MOD_ROLES.includes(me.role)){
+      const r=await fetch(API+'/api/v1/incidents?limit=100',{headers:h});
+      if(r.ok)setIncidents(await r.json());
+    } else {setIncidents([]);setSelected(null)}
+  },[initData,headers,communityId]);
+
+  useEffect(()=>{
+    const app=window.Telegram?.WebApp;
+    if(app?.initData){app.ready();app.expand();setInitData(app.initData)}
+    else setError('Откройте приложение через Telegram для авторизации.');
+  },[]);
+  useEffect(()=>{loadData().catch(e=>setError(e.message||'Ошибка загрузки'))},[loadData]);
+
+  async function request(url:string,options:RequestInit={}){
+    const r=await fetch(API+url,{...options,headers:{...headers(options.headers as Record<string,string>||{}),...(options.body instanceof FormData?{}:{'Content-Type':'application/json'})}});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(data.detail||'Запрос не выполнен');
+    return data;
+  }
+  async function lookup(){
+    setError('');setNotice('');setResult(null);
+    try{setResult(await request('/api/v1/incidents/'+id))}catch(e){setError(e instanceof Error?e.message:'Ошибка проверки')}
+  }
+  async function submitIncident(e:FormEvent){
+    e.preventDefault();setBusy(true);setError('');setNotice('');
+    try{
+      const created=await request('/api/v1/submissions',{method:'POST',body:JSON.stringify({
+        telegram_id:Number(targetId),category,description,acknowledgement:true,community_chat_id:Number(communityId)
+      })});
+      let evidenceMessage='';
+      if(evidence){
+        const data=new FormData();data.append('file',evidence);
+        try{await request('/api/v1/evidence/'+created.reference,{method:'POST',body:data});evidenceMessage=' Доказательство загружено.'}
+        catch(err){evidenceMessage=' Заявка создана, но файл не загрузился: '+(err instanceof Error?err.message:'ошибка')+'. Его можно добавить позже.'}
+      }
+      setNotice('Заявка '+created.reference+' отправлена на центральную проверку.'+evidenceMessage);
+      setTargetId('');setDescription('');setEvidence(null);setShowSubmit(false);await loadData();
+    }catch(err){setError(err instanceof Error?err.message:'Не удалось отправить заявку')}
+    finally{setBusy(false)}
+  }
+  async function uploadEvidence(reference:string,file:File){
+    setBusy(true);setError('');setNotice('');
+    try{const data=new FormData();data.append('file',file);await request('/api/v1/evidence/'+reference,{method:'POST',body:data});setNotice('Доказательство добавлено к '+reference);await openIncident(reference);await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить файл')}
+    finally{setBusy(false)}
+  }
+  async function openIncident(reference:string){
+    setError('');
+    try{const data=await request('/api/v1/incidents/'+reference+'/details');setSelected(data);setReviewReason('');setPublicSummary(data.public_summary||'')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось открыть заявку')}
+  }
+  async function review(decision:'approved'|'rejected'|'under_review'){
+    if(!selected)return;setBusy(true);setError('');setNotice('');
+    try{
+      await request('/api/v1/incidents/'+selected.reference+'/review',{method:'POST',body:JSON.stringify({
+        decision,reason:reviewReason,public_summary:decision==='approved'?publicSummary:null
+      })});
+      setNotice('Решение сохранено: '+selected.reference);setSelected(null);await loadData();
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить решение')}
+    finally{setBusy(false)}
+  }
+  async function resolveDispute(decision:'upheld'|'overturned'){
+    if(!selected)return;setBusy(true);setError('');
+    try{await request('/api/v1/incidents/'+selected.reference+'/resolve-dispute?decision='+decision+'&reason='+encodeURIComponent(reviewReason),{method:'POST'});
+      setNotice('Оспаривание рассмотрено.');setSelected(null);await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось рассмотреть оспаривание')}
+    finally{setBusy(false)}
+  }
+  async function appeal(reference:string){
+    const reason=appealReasons[reference]||'';setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/incidents/'+reference+'/appeal',{method:'POST',body:JSON.stringify({reason})});
+      setNotice('Оспаривание '+reference+' отправлено.');setAppealReasons(v=>({...v,[reference]:''}));await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось отправить оспаривание')}
+    finally{setBusy(false)}
+  }
+  async function downloadEvidence(item:Evidence){
+    try{const r=await fetch(API+'/api/v1/evidence/'+item.id,{headers:headers()});if(!r.ok)throw new Error('Нет доступа к файлу');
+      const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='evidence-'+item.id;a.click();URL.revokeObjectURL(url)}
+    catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки файла')}
+  }
+
+  return <main className="shell">
+    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>GLOBAL TELEGRAM TRUST SYSTEM</small></div></div><span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
     <section className="hero"><div className="eyebrow">VIOLET PULSE · NETWORK CONSOLE</div><h1>Безопасность начинается<br/>с общей сети.</h1><p>Централизованные предупреждения для независимых Telegram-сообществ.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
-    {error&&<div className="error">{error}</div>}
-    <section className="stats"><article><Users/><small>Сообщества</small><b>{stats?.connected_communities??'—'}</b></article><article><ShieldCheck/><small>Одобрено</small><b>{stats?.approved_incidents??'—'}</b></article><article><AlertTriangle/><small>На проверке</small><b>{stats?.pending_reviews??'—'}</b></article><article><Activity/><small>В очереди</small><b>{stats?.queued_alerts??'—'}</b></article></section>
-    <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка Telegram ID</h2><p>Поиск среди одобренных и оспариваемых записей сети.</p></div></div><div className="lookup"><input inputMode="numeric" placeholder="Введите Telegram ID" value={id} onChange={e=>setId(e.target.value.replace(/\D/g,''))}/><button disabled={!initData||!/^\d{4,15}$/.test(id)} onClick={lookup}><Search size={16}/> Проверить</button></div>{result&&<div className="result"><b>Найдено записей: {result.matches.length}</b>{result.matches.map((x:any)=><div className="match" key={x.reference}><span>{x.reference} · {x.category} · {x.status}</span><p>{x.summary||'Нет публичного описания.'}</p></div>)}<small>{result.notice}</small></div>}</section>
-    {['network_moderator','senior_moderator','super_admin'].includes(role)&&<section className="panel"><div className="panel-title"><div><h2><Network/> Очередь модерации</h2><p>Доступна только сетевым модераторам.</p></div></div>{incidents.length?incidents.map(x=><div className="incident" key={x.reference}><div><b>{x.reference} · ID {x.telegram_id}</b><small>{x.category} · {x.status}</small></div><span>{new Date(x.created_at).toLocaleDateString('ru-RU')}</span></div>):<p className="empty">Новых заявок пока нет.</p>}</section>}
+    {error&&<div className="error">{error}</div>}{notice&&<div className="notice">{notice}</div>}
+    <section className="stats">
+      <article><Users/><small>Сообщества</small><b>{stats?.connected_communities??'—'}</b></article>
+      <article><ShieldCheck/><small>Одобрено</small><b>{stats?.approved_incidents??'—'}</b></article>
+      <article><AlertTriangle/><small>На проверке</small><b>{stats?.pending_reviews??'—'}</b></article>
+      <article><Activity/><small>В очереди</small><b>{stats?.queued_alerts??'—'}</b></article>
+    </section>
+
+    <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка Telegram ID</h2><p>Поиск среди одобренных и оспариваемых записей сети.</p></div></div>
+      <div className="lookup"><input inputMode="numeric" placeholder="Введите Telegram ID" value={id} onChange={e=>setId(e.target.value.replace(/\D/g,''))}/><button disabled={!initData||!/^\d{4,15}$/.test(id)} onClick={lookup}><Search size={16}/> Проверить</button></div>
+      {result&&<div className="result"><b>Найдено записей: {result.matches.length}</b>{result.matches.map((x:any)=><div className="match" key={x.reference}><span>{x.reference} · {x.category} · {x.status}</span><p>{x.summary||'Нет публичного описания.'}</p></div>)}<small>{result.notice}</small></div>}
+    </section>
+
+    <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Группы, где вы подтверждены администратором и бот подключён.</p></div><span className="count">{communities.length}</span></div>
+      {communities.length?communities.map(c=><div className="community" key={c.id}><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id}</small></div><span className="connected">CONNECTED</span></div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
+    </section>
+
+    <section className="panel"><div className="panel-title"><div><h2><FileText/> Мои заявки</h2><p>История обращений и возможность оспорить запись.</p></div><button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть':'Новая заявка'}</button></div>
+      {showSubmit&&<form className="form-grid" onSubmit={submitIncident}>
+        <label>Сообщество<select value={communityId} onChange={e=>setCommunityId(e.target.value)} required><option value="">Выберите группу</option>{communities.map(c=><option key={c.id} value={c.chat_id}>{c.title}</option>)}</select></label>
+        <label>Telegram ID аккаунта<input value={targetId} onChange={e=>setTargetId(e.target.value.replace(/\D/g,''))} inputMode="numeric" minLength={4} maxLength={15} required placeholder="Например, 123456789"/></label>
+        <label>Категория<select value={category} onChange={e=>setCategory(e.target.value)}>{CATEGORIES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+        <label className="wide">Описание инцидента<textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={30} maxLength={3000} required placeholder="Опишите проверяемые факты, контекст и обстоятельства (от 30 символов)."/></label>
+        <label className="wide upload"> <Paperclip size={16}/> Доказательство (JPEG, PNG или PDF, до 12 МБ)<input type="file" accept="image/jpeg,image/png,image/pdf,application/pdf" onChange={e=>setEvidence(e.target.files?.[0]||null)}/></label>
+        <p className="form-note wide">Заявка не создаёт публичного обвинения. До решения сетевого модератора уведомления в группы не отправляются. Telegram ID идентифицирует аккаунт, а не личность человека.</p>
+        <button className="wide submit" disabled={busy||!communities.length||!/^\d{4,15}$/.test(targetId)||description.trim().length<30}>{busy?'Отправка…':'Отправить на проверку'}</button>
+      </form>}
+      {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{x.status}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{['approved','pending','under_review','rejected'].includes(x.status)&&<input aria-label="Причина оспаривания" placeholder="Причина оспаривания (от 20 символов)" value={appealReasons[x.reference]||''} onChange={e=>setAppealReasons(v=>({...v,[x.reference]:e.target.value}))}/ >}{['approved','pending','under_review','rejected'].includes(x.status)&&<button className="small secondary" disabled={busy||(appealReasons[x.reference]||'').trim().length<20} onClick={()=>appeal(x.reference)}>Оспорить</button>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
+    </section>
+
+    {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Рассмотрение инцидентов, доказательств и апелляций.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
+      <div className="moderation-layout"><div className="queue">{incidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small><ChevronRight size={15}/></button>)}{!incidents.length&&<p className="empty">Очередь пуста.</p>}</div>
+      {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{selected.status}</span></div>
+        <div className="detail-facts"><span>Telegram ID <b>{selected.telegram_id}</b></span><span>Категория <b>{selected.category}</b></span></div>
+        <h4>Описание заявителя</h4><p className="description">{selected.description}</p>
+        <h4>Доказательства ({selected.evidence.length})</h4>
+        {selected.evidence.length?selected.evidence.map(ev=><button className="evidence-file" key={ev.id} onClick={()=>downloadEvidence(ev)}><Paperclip size={15}/>{ev.media_type}<small>{ev.sha256.slice(0,12)}…</small><span>Скачать</span></button>):<p className="empty">Файлы ещё не приложены. Одобрение невозможно без доказательства.</p>}
+        <label className="review-label">Нейтральное краткое описание для уведомления<textarea value={publicSummary} onChange={e=>setPublicSummary(e.target.value)} maxLength={300} minLength={20} placeholder="Только проверяемые факты, без оскорблений и выводов о личности."/></label>
+        <label className="review-label">Основание решения<textarea value={reviewReason} onChange={e=>setReviewReason(e.target.value)} minLength={10} maxLength={1500} placeholder="Укажите, что именно проверено и почему принято решение."/></label>
+        {selected.status==='disputed'?<div className="decision-actions"><button className="approve" disabled={busy||reviewReason.trim().length<10} onClick={()=>resolveDispute('upheld')}><CheckCircle2 size={15}/> Оставить в силе</button><button className="reject" disabled={busy||reviewReason.trim().length<10} onClick={()=>resolveDispute('overturned')}><XCircle size={15}/> Отозвать запись</button></div>:<div className="decision-actions"><button className="approve" disabled={busy||reviewReason.trim().length<10||selected.evidence.length===0||publicSummary.trim().length<20} onClick={()=>review('approved')}><CheckCircle2 size={15}/> Одобрить</button><button className="secondary" disabled={busy||reviewReason.trim().length<10} onClick={()=>review('under_review')}><Clock3 size={15}/> На доработку</button><button className="reject" disabled={busy||reviewReason.trim().length<10} onClick={()=>review('rejected')}><XCircle size={15}/> Отклонить</button></div>}
+        <small className="privacy-note"><LockKeyhole size={13}/> Материалы доступны только сетевым модераторам. Решение и доступ к доказательствам журналируются.</small>
+      </div>:<div className="detail-placeholder"><Gavel size={28}/><b>Выберите заявку</b><span>Откройте запись слева, чтобы изучить материалы и принять решение.</span></div>}</div>
+    </section>}
     <footer>© 2026 BLACKLIST NETWORK · Telegram ID идентифицирует аккаунт, а не личность человека. Отсутствие совпадений не гарантирует безопасность.</footer>
   </main>
 }
