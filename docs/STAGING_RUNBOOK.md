@@ -68,7 +68,7 @@ docker compose --profile offsite-backup up -d --build backup-offsite
 
 ### TLS reverse proxy
 
-An example Caddy v2 configuration is provided in `ops/Caddyfile.example`. Install Caddy on the host, replace `console.example.org`, `api.example.org` and `bot.example.org` with the DNS names you control, and ensure all three DNS records point to the host. The Caddy listener must be the only public entry point; keep Compose services bound to loopback and do not expose internal ports. Caddy obtains and renews certificates automatically when DNS and inbound HTTP/HTTPS reachability are correctly configured.
+An example Caddy v2.10+ configuration is provided in `ops/Caddyfile.example`. Install Caddy on the host, replace `console.example.org`, `api.example.org` and `bot.example.org` with the DNS names you control, and ensure all three DNS records point to the host. The Caddy listener must be the only public entry point; keep Compose services bound to loopback and do not expose internal ports. Caddy obtains and renews certificates automatically when DNS and inbound HTTP/HTTPS reachability are correctly configured.
 
 The webhook matcher in the example is `/telegram/webhook`; keep it identical to `WEBHOOK_PATH` in `.env`. If you change the path, change both configurations. Validate the installed Caddy configuration before reloading it.
 
