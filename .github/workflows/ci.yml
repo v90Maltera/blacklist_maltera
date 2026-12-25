@@ -121,7 +121,7 @@ jobs:
             -e RUSTFS_APP_PASSWORD="$RUSTFS_APP_PASSWORD" \
             rustfs/rc:latest -ec '
               until rc alias set local http://127.0.0.1:9000 "$RUSTFS_ROOT_USER" "$RUSTFS_ROOT_PASSWORD"; do sleep 2; done
-              rc mb --ignore-existing local/blacklist-evidence
+              rc mb local/blacklist-evidence || rc ls local/blacklist-evidence >/dev/null
               rc admin policy info local/ blacklist-evidence-rw >/dev/null 2>&1 || rc admin policy create local/ blacklist-evidence-rw /workspace/ops/evidence-bucket-policy.json
               rc admin user info local/ "$RUSTFS_APP_USER" >/dev/null 2>&1 || rc admin user add local/ "$RUSTFS_APP_USER" "$RUSTFS_APP_PASSWORD"
               rc admin policy attach local/ blacklist-evidence-rw --user "$RUSTFS_APP_USER"
