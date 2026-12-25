@@ -4,7 +4,7 @@
 - `apps/api`: FastAPI service, Telegram WebApp authentication, role checks, SQLAlchemy persistence, moderation and internal bot endpoints.
 - `apps/web`: Next.js Mini App / Network Console, Violet Pulse palette.
 - PostgreSQL: communities, admins, observations, incidents, evidence metadata, decisions, deliveries and audit events.
-- Evidence bytes: private persistent volume; metadata and SHA-256 digest in PostgreSQL.
+- Evidence bytes: private S3-compatible object storage (MinIO in Compose); metadata and SHA-256 digest in PostgreSQL. Local filesystem storage remains available through `EVIDENCE_STORAGE_BACKEND=local`.
 - Delivery: database-backed queue with processing lease, retry count and unique (incident, community, event type) key.
 
 The initial release is intentionally a single API + bot + web deployment. For production, move delivery to a dedicated durable queue, replace local evidence volume with private object storage, and use Telegram webhooks with secret-token verification.
@@ -18,3 +18,5 @@ The initial release is intentionally a single API + bot + web deployment. For pr
 - Webhook mode is enabled with `BOT_MODE=webhook`, a public HTTPS `WEBHOOK_BASE_URL`, a Telegram-safe `WEBHOOK_SECRET`, and a TLS-terminating reverse proxy forwarding `WEBHOOK_PATH` to bot port 8081. Polling remains the default for local development.
 
 - Bot operations alerts: after the delivery queue exhausts retries, the bot sends a failure notice to comma-separated `OPS_ALERT_CHAT_IDS`. Configure these Telegram accounts to have started the bot and be authorized to receive operational alerts.
+
+- S3 storage uses a private bucket, server-side encryption, and no anonymous access. Set `S3_ENDPOINT_URL`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `S3_REGION` for an external S3-compatible provider. Rotate the sample MinIO credentials before deployment.
