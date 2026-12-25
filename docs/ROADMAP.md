@@ -17,6 +17,7 @@
 - [x] Add live moderator role assignment/revocation, community settings and disconnect controls
 - [x] Add account data export, deletion-request review workflow and evidence retention purge endpoint (cron-triggered)
 - [x] Add an idempotent Alembic migration for the privacy request workflow on existing installations
+- [x] Document stored data categories, access boundaries, retention behavior and unresolved privacy decisions
 - [x] Add scheduled evidence, stale-observation and rate-limit-event retention with privacy controls in the dashboard
 - [x] Add Telegram webhook mode with secret-token validation and database readiness checks
 - [x] Preserve correction delivery across community disconnects and requeue corrections when the bot is re-added
