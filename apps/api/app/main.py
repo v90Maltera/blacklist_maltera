@@ -18,7 +18,7 @@ from .db import SessionLocal, engine, settings
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, Incident,
     IncidentCategory, IncidentStatus, EvidenceMetadata, ReviewDecision,
-    AlertDelivery, AuditEvent, RateLimitEvent, NetworkRoleAssignment,
+    AlertDelivery, AuditEvent, RateLimitEvent, NetworkRoleAssignment, PrivacyRequest,
 )
 
 @asynccontextmanager
@@ -29,7 +29,7 @@ async def lifespan(_: FastAPI):
     yield
     await engine.dispose()
 
-app = FastAPI(title="BLACKLIST NETWORK API", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="BLACKLIST NETWORK API", version="0.4.0", lifespan=lifespan)\nlog = logging.getLogger("blacklist.privacy")
 app.add_middleware(CORSMiddleware, allow_origins=list({"http://localhost:3000", settings.web_origin}),
     allow_credentials=False, allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-Internal-Secret"])
@@ -454,7 +454,150 @@ async def alert_result(delivery_id:uuid.UUID,success:bool,message_id:int|None=No
     if success: x.delivered_at=datetime.now(timezone.utc)
     await db.commit(); return {"state":x.state,"attempts":x.attempts}
 
-@app.get("/api/v1/audit")
+
+class PrivacyRequestCreate(BaseModel):
+    request_type: str = Field(pattern="^(deletion)$")
+    reason: str | None = Field(default=None, max_length=1500)
+
+class PrivacyReview(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
+    note: str = Field(min_length=10, max_length=1500)
+
+@app.get("/api/v1/privacy/export")
+async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
+    """Export account-linked records without exposing evidence payloads or other users' data."""
+    incidents = (await db.scalars(select(Incident).where(
+        or_(Incident.submitted_by_telegram_id == actor.telegram_id,
+            Incident.telegram_user_id == actor.telegram_id)
+    ).order_by(Incident.created_at.desc()))).all()
+    observations = (await db.scalars(select(CommunityAccountObservation).where(
+        CommunityAccountObservation.telegram_user_id == actor.telegram_id
+    ).order_by(CommunityAccountObservation.first_seen_at.desc()))).all()
+    requests = (await db.scalars(select(PrivacyRequest).where(
+        PrivacyRequest.telegram_user_id == actor.telegram_id
+    ).order_by(PrivacyRequest.created_at.desc()))).all()
+    incident_ids = [x.id for x in incidents]
+    decisions = []
+    if incident_ids:
+        rows = (await db.scalars(select(ReviewDecision).where(
+            ReviewDecision.incident_id.in_(incident_ids)
+        ).order_by(ReviewDecision.created_at.asc()))).all()
+        decisions = [{"incident_reference": next((i.public_ref for i in incidents if i.id == r.incident_id), None),
+            "previous_status": r.previous_status.value, "new_status": r.new_status.value,
+            "reason": r.reason, "created_at": r.created_at} for r in rows]
+    await audit(db, actor.telegram_id, "privacy.data_exported", "telegram_user", actor.telegram_id)
+    await db.commit()
+    return {
+        "exported_at": datetime.now(timezone.utc),
+        "account": {"telegram_id": actor.telegram_id, "username": actor.username, "first_name": actor.first_name},
+        "incidents": [{"reference": x.public_ref, "telegram_id": x.telegram_user_id,
+            "category": x.category.value, "description": x.description, "public_summary": x.public_summary,
+            "status": x.status.value, "submitted_by_me": x.submitted_by_telegram_id == actor.telegram_id,
+            "created_at": x.created_at, "updated_at": x.updated_at} for x in incidents],
+        "observations": [{"community_id": str(x.community_id), "first_seen_at": x.first_seen_at,
+            "last_seen_at": x.last_seen_at, "source": x.source} for x in observations],
+        "review_history": decisions,
+        "privacy_requests": [{"id": str(x.id), "type": x.request_type, "status": x.status,
+            "reason": x.reason, "created_at": x.created_at, "review_note": x.review_note} for x in requests],
+        "limitations": ["Evidence file contents are excluded; this export includes no private files.",
+            "Telegram ID identifies an account, not a verified real-world identity."]
+    }
+
+@app.post("/api/v1/privacy/requests", status_code=201)
+async def create_privacy_request(payload: PrivacyRequestCreate, actor: Actor = Depends(current_actor),
+                                db: AsyncSession = Depends(db_session)):
+    pending = await db.scalar(select(PrivacyRequest.id).where(
+        PrivacyRequest.telegram_user_id == actor.telegram_id,
+        PrivacyRequest.request_type == payload.request_type, PrivacyRequest.status == "pending"))
+    if pending:
+        raise HTTPException(409, "A deletion request is already pending")
+    await enforce_rate_limit(db, actor.telegram_id, "privacy_deletion_request", 2, 86400)
+    row = PrivacyRequest(telegram_user_id=actor.telegram_id, request_type=payload.request_type,
+        reason=payload.reason.strip() if payload.reason else None)
+    db.add(row)
+    await db.flush()
+    await audit(db, actor.telegram_id, "privacy.deletion_requested", "privacy_request", row.id)
+    await db.commit()
+    return {"request_id": str(row.id), "status": row.status,
+        "message": "Request received. A privacy moderator must review it; no records have been deleted."}
+
+@app.get("/api/v1/privacy/requests")
+async def my_privacy_requests(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
+    rows = (await db.scalars(select(PrivacyRequest).where(
+        PrivacyRequest.telegram_user_id == actor.telegram_id
+    ).order_by(PrivacyRequest.created_at.desc()).limit(50))).all()
+    return [{"id": str(x.id), "type": x.request_type, "status": x.status, "reason": x.reason,
+        "review_note": x.review_note, "created_at": x.created_at, "reviewed_at": x.reviewed_at} for x in rows]
+
+@app.get("/api/v1/privacy/requests/pending")
+async def pending_privacy_requests(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
+    require_network_moderator(actor)
+    rows = (await db.scalars(select(PrivacyRequest).where(PrivacyRequest.status == "pending")
+        .order_by(PrivacyRequest.created_at.asc()).limit(100))).all()
+    return [{"id": str(x.id), "telegram_id": x.telegram_user_id, "type": x.request_type,
+        "reason": x.reason, "created_at": x.created_at} for x in rows]
+
+@app.post("/api/v1/privacy/requests/{request_id}/review")
+async def review_privacy_request(request_id: uuid.UUID, payload: PrivacyReview,
+    actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
+    require_network_moderator(actor)
+    row = await db.scalar(select(PrivacyRequest).where(PrivacyRequest.id == request_id).with_for_update())
+    if not row:
+        raise HTTPException(404, "Privacy request not found")
+    if row.status != "pending":
+        raise HTTPException(409, "Privacy request has already been reviewed")
+    row.status = "approved" if payload.decision == "approve" else "rejected"
+    row.reviewed_by_telegram_id = actor.telegram_id
+    row.review_note = payload.note.strip()
+    row.reviewed_at = datetime.now(timezone.utc)
+    await audit(db, actor.telegram_id, "privacy.request_reviewed", "privacy_request", row.id,
+        {"decision": payload.decision, "requester": row.telegram_user_id})
+    await db.commit()
+    return {"id": str(row.id), "status": row.status,
+        "message": "Approval records the decision only. Data removal requires a separate verified execution step."}
+
+@app.post("/internal/retention/purge")
+async def retention_purge(x_internal_secret: str | None = Header(default=None),
+                          db: AsyncSession = Depends(db_session)):
+    """Cron-only cleanup of old evidence attached to rejected/revoked incidents."""
+    check_internal(x_internal_secret)
+    days = max(30, min(int(settings.evidence_retention_days), 3650))
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    candidates = (await db.execute(select(EvidenceMetadata, Incident).join(
+        Incident, EvidenceMetadata.incident_id == Incident.id
+    ).where(Incident.status.in_([IncidentStatus.rejected, IncidentStatus.revoked]),
+        EvidenceMetadata.created_at < cutoff).order_by(EvidenceMetadata.created_at.asc()).limit(100))).all()
+    removed = []
+    for evidence, incident in candidates:
+        active_delivery = await db.scalar(select(AlertDelivery.id).where(
+            AlertDelivery.incident_id == incident.id,
+            AlertDelivery.state.in_(["queued", "processing"])))
+        if active_delivery:
+            continue
+        removed.append((evidence.id, evidence.storage_key))
+        await db.delete(evidence)
+    await db.commit()
+    deleted_files = 0
+    missing_files = 0
+    for evidence_id, storage_key in removed:
+        path = os.path.join(settings.evidence_storage_path, storage_key)
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+                deleted_files += 1
+            else:
+                missing_files += 1
+        except OSError:
+            log.exception("Evidence file cleanup failed for metadata %s", evidence_id)
+    if removed:
+        await audit(db, None, "privacy.evidence_retention_purge", "evidence_batch", "retention",
+            {"metadata_removed": len(removed), "files_deleted": deleted_files, "files_missing": missing_files})
+        await db.commit()
+    return {"retention_days": days, "metadata_removed": len(removed),
+        "files_deleted": deleted_files, "files_missing": missing_files,
+        "note": "Incident decisions, delivery history and audit records are retained."}
+
+\n@app.get("/api/v1/audit")
 async def audit_log(limit:int=Query(100,ge=1,le=250),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     require_superadmin(actor)
     rows=(await db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit))).all()
