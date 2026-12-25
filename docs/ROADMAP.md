@@ -19,5 +19,6 @@
 - [x] Add scheduled evidence retention worker and privacy controls to the dashboard
 - [ ] Add signed webhook deployment and operational health checks
 - [ ] Move evidence to private S3-compatible object storage with malware scanning
-- [ ] Add metrics, alerting, backup automation and restore drills
+- [x] Add internal operational metrics, database readiness and scheduled PostgreSQL backups with rotation
+- [ ] Add alert delivery notifications and automated backup restore drills
 - [ ] Complete legal/privacy review before accepting live reports
