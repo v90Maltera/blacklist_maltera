@@ -10,14 +10,8 @@ def test_offsite_backup_iam_template_is_prefix_scoped_and_least_privilege():
     policy = json.loads((OPS / "offsite-backup-iam-policy.example.json").read_text())
     assert policy["Version"] == "2012-10-17"
     statements = policy["Statement"]
-    assert len(statements) == 2
-    bucket_statement, object_statement = statements
-    assert bucket_statement["Effect"] == "Allow"
-    assert bucket_statement["Resource"] == "arn:aws:s3:::REPLACE_WITH_PRIVATE_BUCKET"
-    assert bucket_statement["Condition"]["StringLike"]["s3:prefix"] == [
-        "blacklist-db",
-        "blacklist-db/*",
-    ]
+    assert len(statements) == 1
+    object_statement = statements[0]
     assert object_statement["Effect"] == "Allow"
     assert object_statement["Resource"] == (
         "arn:aws:s3:::REPLACE_WITH_PRIVATE_BUCKET/blacklist-db/*"
@@ -26,9 +20,8 @@ def test_offsite_backup_iam_template_is_prefix_scoped_and_least_privilege():
         "s3:GetObject",
         "s3:PutObject",
         "s3:AbortMultipartUpload",
-        "s3:ListMultipartUploadParts",
     }
-    assert all(statement["Effect"] == "Allow" for statement in statements)
+    assert all("ListBucket" not in action for action in object_statement["Action"])
 
 
 def test_offsite_backup_lifecycle_template_expires_and_cleans_multipart_uploads():
