@@ -86,7 +86,7 @@ Depending on applicable law, you may have rights to access, correct, object to o
 
 Use [REQUIRED: rights-request email or form] and include your Telegram account identifier and enough information to locate the request. Do not send passwords or identity documents unless the operator has established a proportionate, secure verification process and specifically requests them.
 
-The service currently supports account data export and deletion-request review. **A moderator's approval of a deletion request currently records a decision only; it does not itself erase or anonymize records.** The operator must implement and verify an approved execution policy before claiming that deletion requests are fulfilled. Some information may need restricted retention to preserve security, prevent re-reporting abuse, maintain corrections, comply with legal duties or document decisions; any such exception must be justified and disclosed.
+The service currently supports account data export, deletion-request review, and withdrawal of a request while it is pending. Withdrawing a request changes only its status. **A moderator's approval of a deletion request currently records a decision only; it does not itself erase or anonymize records.** The operator must implement and verify an approved execution policy before claiming that deletion requests are fulfilled. Some information may need restricted retention to preserve security, prevent re-reporting abuse, maintain corrections, comply with legal duties or document decisions; any such exception must be justified and disclosed.
 
 ## 9. Children
 
