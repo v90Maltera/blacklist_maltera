@@ -18,7 +18,7 @@ from .db import SessionLocal, engine, settings
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, Incident,
     IncidentCategory, IncidentStatus, EvidenceMetadata, ReviewDecision,
-    AlertDelivery, AuditEvent,
+    AlertDelivery, AuditEvent, RateLimitEvent,
 )
 
 @asynccontextmanager
@@ -41,6 +41,16 @@ async def db_session():
 def check_internal(secret: str | None):
     if not settings.bot_internal_secret or not secret or not secrets.compare_digest(settings.bot_internal_secret, secret):
         raise HTTPException(401, "Invalid internal service credential")
+
+async def enforce_rate_limit(db: AsyncSession, actor_id: int, action: str, maximum: int, window_seconds: int):
+    cutoff=datetime.now(timezone.utc)-timedelta(seconds=window_seconds)
+    used=await db.scalar(select(func.count()).select_from(RateLimitEvent).where(
+        RateLimitEvent.actor_telegram_id==actor_id,RateLimitEvent.action==action,
+        RateLimitEvent.created_at>=cutoff)) or 0
+    if used>=maximum:
+        raise HTTPException(429,"Too many requests. Please try again later.",
+            headers={"Retry-After":str(window_seconds)})
+    db.add(RateLimitEvent(actor_telegram_id=actor_id,action=action))
 
 async def audit(db, actor, action, kind, object_id, details=None):
     db.add(AuditEvent(actor_telegram_id=actor, action=action, object_type=kind, object_id=str(object_id), details=details or {}))
@@ -104,6 +114,7 @@ async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: A
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
     if actor.role not in {"network_moderator","senior_moderator","super_admin"} and not admin:
         raise HTTPException(403,"Only registered community admins can submit incidents")
+    await enforce_rate_limit(db,actor.telegram_id,"incident_submit",3,86400)
     incident=Incident(public_ref="BN-"+secrets.token_hex(5).upper(),telegram_user_id=payload.telegram_id,
         category=payload.category,description=payload.description,submitted_by_telegram_id=actor.telegram_id,
         submitted_from_community_id=community.id,status=IncidentStatus.pending)
@@ -135,6 +146,7 @@ async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=
 
 @app.get("/api/v1/incidents/{telegram_id}")
 async def lookup(telegram_id:int,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    await enforce_rate_limit(db,actor.telegram_id,"account_lookup",20,60)
     rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==telegram_id,
         Incident.status.in_([IncidentStatus.approved,IncidentStatus.disputed])).order_by(Incident.created_at.desc()))).all()
     await audit(db,actor.telegram_id,"account.lookup","telegram_account",telegram_id,{"matches":len(rows)})
@@ -184,6 +196,7 @@ async def appeal(reference:str,payload:Appeal,actor:Actor=Depends(current_actor)
         raise HTTPException(403,"Only the reported account, submitter or network moderators can appeal this record")
     if x.status not in {IncidentStatus.approved,IncidentStatus.pending,IncidentStatus.under_review,IncidentStatus.rejected}:
         raise HTTPException(409,"Incident cannot be appealed in this state")
+    await enforce_rate_limit(db,actor.telegram_id,"incident_appeal",2,86400)
     old=x.status; x.status=IncidentStatus.disputed
     db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,previous_status=old,
         new_status=IncidentStatus.disputed,reason="Appeal: "+payload.reason))
