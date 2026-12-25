@@ -53,7 +53,7 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 | Alert delivery history | Retained to support corrections, revocations and auditability |
 | Audit events | Retained; no automatic purge rule currently applies |
 | Privacy requests | Retained; no automatic purge rule currently applies |
-| Local PostgreSQL backup dumps | Rotated after 14 days by default |
+| Local PostgreSQL backup dumps | Files use owner-only permissions (`0600`); volume/disk encryption must be provided by the host; rotated after 14 days by default |
 | Off-site backup dumps | Not deleted by the replication worker; configure lifecycle retention at the storage provider |
 
 ## User rights workflow and known limitation
