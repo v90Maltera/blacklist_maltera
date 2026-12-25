@@ -104,7 +104,7 @@ docker compose exec \
   api python scripts/migrate_s3_objects.py
 ```
 
-The migration copies every object, verifies SHA-256 after upload, skips identical destination objects, and never deletes the source. Existing legacy objects remain readable but are not retroactively Fernet-encrypted. Verify evidence downloads and object counts before archiving the old MinIO volume. Keep that volume and a database backup until verification is complete.
+The migration copies every object, verifies SHA-256 after upload, skips identical destination objects, and never deletes the source. Existing legacy objects remain readable but are not retroactively Fernet-encrypted. After migration verification, run the evidence key-rotation procedure to encrypt those legacy objects. Verify evidence downloads and object counts before archiving the old MinIO volume. Keep that volume and a database backup until verification is complete.
 
 
 ### Restore a database backup
