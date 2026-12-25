@@ -37,6 +37,8 @@
 - [x] Add Telegram operations notifications for permanently failed alert deliveries
 - [x] Add disposable PostgreSQL backup/restore regression drill to CI
 - [x] Add an isolated staging deployment and validation runbook
+- [x] Add a repeatable staging smoke-check script for readiness, encrypted evidence storage and ClamAV
+- [x] Add least-privilege off-site backup IAM and lifecycle policy templates with regression tests
 - [ ] Configure and validate a real external backup bucket with lifecycle retention
 - [ ] Perform a production-like staging restore drill
 - [x] Add a live EICAR/clean-payload ClamAV smoke-test script
