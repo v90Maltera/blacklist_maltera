@@ -64,3 +64,8 @@ Python schema/auth tests and TSX syntax checks were run in the authoring environ
 - `/internal/metrics` requires `X-Internal-Secret` and returns operational counters.
 - Compose starts a daily PostgreSQL backup worker. Dumps are stored in the `backup_data` volume and rotated after `BACKUP_RETENTION_DAYS` (default 14). This local volume is not an off-site backup; copy dumps to independent storage and perform restore drills before production.
 - The retention worker runs the evidence cleanup endpoint daily; configure `EVIDENCE_RETENTION_DAYS` and `RETENTION_RUN_INTERVAL_SECONDS`.
+
+
+## Telegram webhook mode
+
+Polling is the default for local development. For production, set `BOT_MODE=webhook`, configure `WEBHOOK_BASE_URL` to the public HTTPS URL, set a unique `WEBHOOK_SECRET` (A–Z, a–z, 0–9, `_`, `-`), and configure a TLS-terminating reverse proxy to forward `WEBHOOK_PATH` to the bot service on port 8081. Do not expose the webhook over plain HTTP on the public internet. Keep the webhook secret private and rotate it if exposed.
