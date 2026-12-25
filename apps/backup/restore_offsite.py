@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from backup_replicate import build_client, object_key
+from backup_replicate import build_client, file_sha256, object_key
 
 
 def download_backup(remote_key: str) -> Path:
@@ -33,7 +33,7 @@ def download_backup(remote_key: str) -> Path:
         backup_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         destination = backup_dir / filename
         if destination.exists():
-            digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+            digest = file_sha256(destination)
             if digest == expected_digest:
                 os.chmod(destination, 0o600)
                 return destination
