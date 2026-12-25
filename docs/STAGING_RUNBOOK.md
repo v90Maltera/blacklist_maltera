@@ -66,12 +66,18 @@ docker compose --profile telegram up -d --build bot
 docker compose --profile offsite-backup up -d --build backup-offsite
 ```
 
-Configure the TLS reverse proxy to forward:
+### TLS reverse proxy
+
+An example Caddy v2 configuration is provided in `ops/Caddyfile.example`. Install Caddy on the host, replace `console.example.org`, `api.example.org` and `bot.example.org` with the DNS names you control, and ensure all three DNS records point to the host. The Caddy listener must be the only public entry point; keep Compose services bound to loopback and do not expose internal ports. Caddy obtains and renews certificates automatically when DNS and inbound HTTP/HTTPS reachability are correctly configured.
+
+The webhook matcher in the example is `/telegram/webhook`; keep it identical to `WEBHOOK_PATH` in `.env`. If you change the path, change both configurations. Validate the installed Caddy configuration before reloading it.
+
+The example forwards:
 - `https://console.example.org` to host loopback port 3000.
-- `https://api.example.org` to host loopback port 8000.
+- `https://api.example.org` to host loopback port 8000, with a request-body cap slightly above the default 12 MB evidence limit.
 - `https://bot.example.org/telegram/webhook` to host loopback port 8081.
 
-Enforce a request-body limit slightly above `EVIDENCE_MAX_BYTES` (default 12 MB) for multipart evidence uploads. Do not expose RustFS console/API ports or PostgreSQL publicly.
+Do not expose RustFS console/API ports, PostgreSQL or ClamAV publicly.
 
 ## 4. Validate readiness and evidence handling
 
@@ -100,7 +106,7 @@ Use synthetic test accounts only. Never use a real person as a test accusation.
 - Confirm local dumps are created with mode `0600`.
 - Confirm off-site objects appear in the private bucket and carry SHA-256 metadata.
 - Configure a lifecycle policy at the storage provider; the replication worker intentionally does not delete remote backups.
-- In an isolated restore environment, download a named off-site dump with `restore_offsite.py`, verify its checksum, restore it into a disposable database, apply migrations and run smoke tests.
+- In an isolated restore environment, download a named off-site dump with `restore_offsite.py`, verify its checksum, restore it into a disposable database, apply migrations and run smoke checks.
 - Back up the Fernet key separately from both database and object storage. Perform a documented key-recovery drill before rotating it.
 - Do not test destructive restore commands against the live staging database without a separate snapshot and explicit approval.
 
