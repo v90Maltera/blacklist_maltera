@@ -29,7 +29,8 @@ async def lifespan(_: FastAPI):
     yield
     await engine.dispose()
 
-app = FastAPI(title="BLACKLIST NETWORK API", version="0.4.0", lifespan=lifespan)\nlog = logging.getLogger("blacklist.privacy")
+app = FastAPI(title="BLACKLIST NETWORK API", version="0.4.0", lifespan=lifespan)
+log = logging.getLogger("blacklist.privacy")
 app.add_middleware(CORSMiddleware, allow_origins=list({"http://localhost:3000", settings.web_origin}),
     allow_credentials=False, allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-Internal-Secret"])
@@ -597,7 +598,7 @@ async def retention_purge(x_internal_secret: str | None = Header(default=None),
         "files_deleted": deleted_files, "files_missing": missing_files,
         "note": "Incident decisions, delivery history and audit records are retained."}
 
-\n@app.get("/api/v1/audit")
+@app.get("/api/v1/audit")
 async def audit_log(limit:int=Query(100,ge=1,le=250),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     require_superadmin(actor)
     rows=(await db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit))).all()
