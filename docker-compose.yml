@@ -40,10 +40,11 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command: >
       until mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"; do sleep 2; done;
+      set -e;
       mc mb --ignore-existing local/blacklist-evidence;
       mc anonymous set none local/blacklist-evidence;
-      mc admin policy create local blacklist-evidence-rw /tmp/minio-evidence-policy.json || true;
-      mc admin user add local "$MINIO_APP_USER" "$MINIO_APP_PASSWORD" || true;
+      mc admin policy info local blacklist-evidence-rw >/dev/null 2>&1 || mc admin policy create local blacklist-evidence-rw /tmp/minio-evidence-policy.json;
+      mc admin user info local "$MINIO_APP_USER" >/dev/null 2>&1 || mc admin user add local "$MINIO_APP_USER" "$MINIO_APP_PASSWORD";
       mc admin policy attach local blacklist-evidence-rw --user "$MINIO_APP_USER"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-blacklist-storage}
