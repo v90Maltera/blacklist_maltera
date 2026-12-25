@@ -37,6 +37,9 @@ class Community(Base):
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     bot_can_restrict: Mapped[bool] = mapped_column(Boolean, default=False)
+    network_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    alerts_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    observations_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -133,4 +136,13 @@ class RateLimitEvent(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     actor_telegram_id: Mapped[int] = mapped_column(BigInteger, index=True)
     action: Mapped[str] = mapped_column(String(32), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+class NetworkRoleAssignment(Base):
+    __tablename__ = "network_role_assignments"
+    __table_args__ = (UniqueConstraint("telegram_user_id", name="uq_network_role_user"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    telegram_user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    role: Mapped[str] = mapped_column(String(32))
+    granted_by_telegram_id: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
