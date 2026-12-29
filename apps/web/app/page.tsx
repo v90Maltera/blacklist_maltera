@@ -18,7 +18,7 @@ const DEFAULT_CATEGORIES = [
   {code:'other',label:'Другое',description:'Иные подтверждённые нарушения.',is_active:true,requires_evidence:true,sort_order:100}
 ];
 type Category = {code:string;label:string;description:string;is_active:boolean;requires_evidence:boolean;sort_order:number};
-type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean};
+type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean;admin_ids:number[]};
 type CommunityMetric = {id:string;observed_accounts:number;active_admins:number;alerts_delivered:number;alerts_queued:number;alerts_failed:number};
 type RoleAssignment = {telegram_id:number;role:string;granted_by:number;created_at:string};
 type AuditRow = {actor:number|null;action:string;object_type:string;object_id:string;created_at:string};
@@ -35,6 +35,7 @@ export default function Home() {
   const [stats,setStats]=useState<Stats|null>(null);
   const [communities,setCommunities]=useState<Community[]>([]);
   const [communityMetrics,setCommunityMetrics]=useState<Record<string,CommunityMetric>>({});
+  const [communityAdminInputs,setCommunityAdminInputs]=useState<Record<string,string>>({});
   const [mine,setMine]=useState<Incident[]>([]);
   const [incidents,setIncidents]=useState<Incident[]>([]);
   const [incidentsHasMore,setIncidentsHasMore]=useState(false);
@@ -189,6 +190,24 @@ export default function Home() {
     catch(e){setError(e instanceof Error?e.message:'Не удалось снять роль')}
     finally{setBusy(false)}
   }
+  async function addCommunityAdmin(c:Community){
+    const raw=(communityAdminInputs[c.id]||'').trim();
+    if(!/^\\d{4,15}$/.test(raw)){setError('Введи числовой Telegram ID от 4 до 15 цифр.');return}
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/my-communities/'+c.id+'/admins',{method:'POST',body:JSON.stringify({telegram_id:Number(raw)})});
+      setCommunityAdminInputs(v=>({...v,[c.id]:''}));setNotice('Администратор сообщества добавлен.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось добавить администратора')}
+    finally{setBusy(false)}
+  }
+  async function removeCommunityAdmin(c:Community,telegramId:number){
+    if(!window.confirm('Снять права администратора сообщества у Telegram ID '+telegramId+'?'))return;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/my-communities/'+c.id+'/admins/'+telegramId,{method:'DELETE'});
+      setNotice('Права администратора сняты.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось снять права администратора')}
+    finally{setBusy(false)}
+  }
+
   async function updateCommunity(c:Community,key:'network_enabled'|'alerts_enabled'|'observations_enabled',value:boolean){
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/settings',{method:'POST',body:JSON.stringify({[key]:value})});
@@ -327,6 +346,10 @@ export default function Home() {
           <div><small>Администраторов</small><b>{communityMetrics[c.id].active_admins}</b></div>
           <div><small>Уведомлений доставлено</small><b>{communityMetrics[c.id].alerts_delivered}</b></div>
           <div><small>В очереди / ошибки</small><b>{communityMetrics[c.id].alerts_queued} / {communityMetrics[c.id].alerts_failed}</b></div>
+        </div>:null}
+        {c.network_enabled?<div className="community-admins"><div><b>Администраторы сообщества</b><small>Управление доступом к настройкам этой группы.</small></div>
+          <div className="community-admin-list">{(c.admin_ids||[]).map(adminId=><span key={adminId}>ID {adminId}{adminId!==Number((window.Telegram?.WebApp as any)?.initDataUnsafe?.user?.id)?<button type="button" disabled={busy||(c.admin_ids||[]).length<=1} onClick={()=>removeCommunityAdmin(c,adminId)} aria-label={'Снять права '+adminId}>×</button>:<small>Вы</small>}</span>)}</div>
+          <div className="community-admin-add"><input inputMode="numeric" placeholder="Telegram ID нового администратора" value={communityAdminInputs[c.id]||''} onChange={e=>setCommunityAdminInputs(v=>({...v,[c.id]:e.target.value.replace(/\\D/g,'').slice(0,15)}))}/><button type="button" disabled={busy||!(communityAdminInputs[c.id]||'').trim()} onClick={()=>addCommunityAdmin(c)}>Добавить</button></div>
         </div>:null}
         <div className="community-controls">
           {c.network_enabled?<><label><input type="checkbox" checked={c.observations_enabled} disabled={busy} onChange={e=>updateCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение аккаунтов</label>
