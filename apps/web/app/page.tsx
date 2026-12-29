@@ -20,6 +20,7 @@ const DEFAULT_CATEGORIES = [
 type Category = {code:string;label:string;description:string;is_active:boolean;requires_evidence:boolean;sort_order:number};
 type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean;admin_ids:number[]};
 type CommunityMetric = {id:string;observed_accounts:number;active_admins:number;alerts_delivered:number;alerts_queued:number;alerts_failed:number};
+type OwnerDelivery = {id:string;community_id:string;community_title:string;incident_reference:string;event_type:string;state:string;attempts:number;last_error?:string|null;created_at:string;delivered_at?:string|null};
 type RoleAssignment = {telegram_id:number;role:string;granted_by:number;created_at:string};
 type AuditRow = {actor:number|null;action:string;object_type:string;object_id:string;created_at:string};
 type Incident = {reference:string;telegram_id:number;category:string;status:string;description:string;public_summary?:string|null;evidence_count?:number;created_at:string};
@@ -39,6 +40,7 @@ export default function Home() {
   const [communities,setCommunities]=useState<Community[]>([]);
   const [communityMetrics,setCommunityMetrics]=useState<Record<string,CommunityMetric>>({});
   const [communityAdminInputs,setCommunityAdminInputs]=useState<Record<string,string>>({});
+  const [communityDeliveries,setCommunityDeliveries]=useState<OwnerDelivery[]>([]);
   const [accountIncidents,setAccountIncidents]=useState<AccountIncident[]>([]);
   const [privacyRequests,setPrivacyRequests]=useState<PrivacyRequestRow[]>([]);
   const [privacyReason,setPrivacyReason]=useState('');
@@ -85,10 +87,10 @@ export default function Home() {
     if(!initData)return;
     if(!API_CONFIGURED){setError('API сервиса ещё не подключён. Панель будет доступна после настройки серверной части.');return;}
     const h=headers();
-    const [meRes,statsRes,communityRes,mineRes,categoryRes,communityOverviewRes,privacyRes,accountIncidentsRes]=await Promise.all([
+    const [meRes,statsRes,communityRes,mineRes,categoryRes,communityOverviewRes,privacyRes,accountIncidentsRes,communityDeliveriesRes]=await Promise.all([
       fetch(API+'/api/v1/me',{headers:h}),fetch(API+'/api/v1/overview',{headers:h}),
       fetch(API+'/api/v1/my-communities',{headers:h}),fetch(API+'/api/v1/my-submissions',{headers:h}),fetch(API+'/api/v1/categories',{headers:h}),
-      fetch(API+'/api/v1/my-communities/overview',{headers:h}),fetch(API+'/api/v1/privacy/requests',{headers:h}),fetch(API+'/api/v1/my-account/incidents',{headers:h})
+      fetch(API+'/api/v1/my-communities/overview',{headers:h}),fetch(API+'/api/v1/privacy/requests',{headers:h}),fetch(API+'/api/v1/my-account/incidents',{headers:h}),fetch(API+'/api/v1/my-communities/deliveries?limit=100',{headers:h})
     ]);
     if(!meRes.ok||!statsRes.ok)throw new Error('Не удалось подключиться к API');
     const me=await meRes.json();setRole(me.role);setStats(await statsRes.json());
@@ -97,6 +99,7 @@ export default function Home() {
     if(mineRes.ok)setMine(await mineRes.json());
     if(privacyRes.ok)setPrivacyRequests(await privacyRes.json());
     if(accountIncidentsRes.ok)setAccountIncidents(await accountIncidentsRes.json());
+    if(communityDeliveriesRes.ok)setCommunityDeliveries(await communityDeliveriesRes.json());else setCommunityDeliveries([]);
     if(categoryRes.ok){const rows:Category[]=await categoryRes.json();if(rows.length){setCategories(rows);if(!rows.some(x=>x.code===category&&x.is_active))setCategory(rows[0].code)}}
     if(me.role==='super_admin'){
       const [rolesRes,auditRes,communityQueueRes]=await Promise.all([
@@ -238,6 +241,15 @@ export default function Home() {
     catch(e){setError(e instanceof Error?e.message:'Не удалось снять роль')}
     finally{setBusy(false)}
   }
+  async function retryCommunityDelivery(row:OwnerDelivery){
+    if(!window.confirm('Повторно отправить уведомление '+row.incident_reference+' в сообщество «'+row.community_title+'»?'))return;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/my-communities/'+row.community_id+'/deliveries/'+row.id+'/retry',{method:'POST'});
+      setNotice('Уведомление возвращено в очередь отправки.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось повторить отправку')}
+    finally{setBusy(false)}
+  }
+
   async function addCommunityAdmin(c:Community){
     const raw=(communityAdminInputs[c.id]||'').trim();
     if(!/^\d{4,15}$/.test(raw)){setError('Введи числовой Telegram ID от 4 до 15 цифр.');return}
@@ -394,6 +406,9 @@ export default function Home() {
           <div><small>Администраторов</small><b>{communityMetrics[c.id].active_admins}</b></div>
           <div><small>Уведомлений доставлено</small><b>{communityMetrics[c.id].alerts_delivered}</b></div>
           <div><small>В очереди / ошибки</small><b>{communityMetrics[c.id].alerts_queued} / {communityMetrics[c.id].alerts_failed}</b></div>
+        </div>:null}
+        {c.network_enabled&&communityDeliveries.some(item=>item.community_id===c.id)?<div className="community-delivery-list"><b>Последние уведомления</b>
+          {communityDeliveries.filter(item=>item.community_id===c.id).slice(0,5).map(item=><div className="community-delivery-row" key={item.id}><div><b>{item.incident_reference}</b><small>{({queued:'В очереди',processing:'Отправляется',delivered:'Доставлено',failed:'Ошибка',cancelled:'Отменено'} as Record<string,string>)[item.state]||item.state} · попыток: {item.attempts}</small>{item.last_error?<small className="delivery-error">{item.last_error}</small>:null}</div>{item.state==='failed'?<button className="small secondary" disabled={busy} onClick={()=>retryCommunityDelivery(item)}>Повторить</button>:null}</div>)}
         </div>:null}
         {c.network_enabled?<div className="community-admins"><div><b>Администраторы сообщества</b><small>Управление доступом к настройкам этой группы.</small></div>
           <div className="community-admin-list">{(c.admin_ids||[]).map(adminId=><span key={adminId}>ID {adminId}{adminId!==Number((window.Telegram?.WebApp as any)?.initDataUnsafe?.user?.id)?<button type="button" disabled={busy||(c.admin_ids||[]).length<=1} onClick={()=>removeCommunityAdmin(c,adminId)} aria-label={'Снять права '+adminId}>×</button>:<small>Вы</small>}</span>)}</div>
