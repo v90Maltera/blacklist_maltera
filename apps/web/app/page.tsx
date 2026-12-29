@@ -55,6 +55,7 @@ export default function Home() {
   const [incidentsHasMore,setIncidentsHasMore]=useState(false);
   const [loadingMoreIncidents,setLoadingMoreIncidents]=useState(false);
   const [incidentStatusFilter,setIncidentStatusFilter]=useState('actionable');
+  const [incidentAssignmentFilter,setIncidentAssignmentFilter]=useState('all');
   const [incidentSearch,setIncidentSearch]=useState('');
   const [selected,setSelected]=useState<Detail|null>(null);
   const [id,setId]=useState('');
@@ -159,9 +160,12 @@ export default function Home() {
     const tabMatch=moderationTab==='appeals'?item.status==='disputed':item.status!=='disputed';
     const statusMatch=tabMatch&&(incidentStatusFilter==='all'||
       (incidentStatusFilter==='actionable'?['pending','under_review'].includes(item.status):item.status===incidentStatusFilter));
+    const assignmentMatch=incidentAssignmentFilter==='all'||
+      (incidentAssignmentFilter==='mine'&&item.assigned_to_telegram_id===telegramId)||
+      (incidentAssignmentFilter==='unassigned'&&!item.assigned_to_telegram_id);
     const query=incidentSearch.trim().toLowerCase();
     const searchMatch=!query||[item.reference,String(item.telegram_id),item.category,categoryLabel(item.category),item.description].some(value=>value.toLowerCase().includes(query));
-    return statusMatch&&searchMatch;
+    return statusMatch&&assignmentMatch&&searchMatch;
   }).sort((a,b)=>statusPriority(a.status)-statusPriority(b.status)||
     new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
 
@@ -533,7 +537,7 @@ export default function Home() {
         <div><small>Без ответственного</small><b>{moderatorOverview.unassigned}</b></div>
       </div>:null}
       <div className="moderation-tabs"><button className={moderationTab==='complaints'?'active':''} onClick={()=>{setModerationTab('complaints');setSelected(null);setIncidentStatusFilter('actionable')}}>Жалобы <span>{incidents.filter(x=>x.status!=='disputed'&&['pending','under_review'].includes(x.status)).length}</span></button><button className={moderationTab==='appeals'?'active':''} onClick={()=>{setModerationTab('appeals');setSelected(null);setIncidentStatusFilter('disputed')}}>Апелляции <span>{incidents.filter(x=>x.status==='disputed').length}</span></button></div>
-      <div className="moderation-filters"><input aria-label="Поиск заявок" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Поиск по номеру, Telegram ID, категории или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">На доработке</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Отозваны</option></select><span>{filteredIncidents.length} из {incidents.length} загружено{incidentsHasMore?' · есть ещё':''}</span></div>
+      <div className="moderation-filters"><input aria-label="Поиск заявок" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Поиск по номеру, Telegram ID, категории или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">На доработке</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Отозваны</option></select><select aria-label="Фильтр по ответственному" value={incidentAssignmentFilter} onChange={e=>setIncidentAssignmentFilter(e.target.value)}><option value="all">Все ответственные</option><option value="mine">Назначено мне</option><option value="unassigned">Без ответственного</option></select><span>{filteredIncidents.length} из {incidents.length} загружено{incidentsHasMore?' · есть ещё':''}</span></div>
       <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small>{x.assigned_to_telegram_id?<small>Ответственный: {x.assigned_to_telegram_id}</small>:<small className="unassigned-label">Не назначено</small>}<ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'Нет заявок по выбранным фильтрам.':'Очередь пуста.'}</p>}{incidentsHasMore&&<button className="queue-more" disabled={loadingMoreIncidents} onClick={loadMoreIncidents}>{loadingMoreIncidents?'Загрузка…':'Загрузить ещё 100'}</button>}</div>
       {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{statusLabel(selected.status)}</span></div>
         <div className="detail-facts"><span>Telegram ID <b>{selected.telegram_id}</b></span><span>Категория <b>{categoryLabel(selected.category)}</b></span></div>
