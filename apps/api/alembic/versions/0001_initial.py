@@ -1,6 +1,6 @@
 """Initial BLACKLIST NETWORK schema (frozen before incremental migrations)."""
 from alembic import op
-from sqlalchemy import MetaData
+from sqlalchemy import MetaData, Table
 from app.models import Base
 
 revision = "0001_initial"
@@ -14,11 +14,17 @@ def _legacy_metadata():
     for table in Base.metadata.sorted_tables:
         if table.name == "incident_assignments":
             continue
-        excluded = {"alert_categories"} if table.name == "communities" else set()
-        table.to_metadata(
-            legacy,
-            include_columns=[column.name for column in table.columns if column.name not in excluded],
-        )
+        if table.name == "communities":
+            # Rebuild this one table without the column introduced by revision 0003.
+            # Copying the columns preserves PK/unique/index flags without mutating
+            # the application's live SQLAlchemy Table object.
+            Table(
+                table.name,
+                legacy,
+                *[column._copy() for column in table.columns if column.name != "alert_categories"],
+            )
+        else:
+            table.to_metadata(legacy)
     return legacy
 
 
