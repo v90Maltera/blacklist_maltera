@@ -351,6 +351,7 @@ async def resolve_dispute(reference:str,decision:str=Query(...,pattern="^(upheld
         raise HTTPException(403,"Submitters cannot resolve disputes on their own incidents")
     if x.status!=IncidentStatus.disputed: raise HTTPException(409,"Incident is not disputed")
     old=x.status
+    original_telegram_id=x.telegram_user_id
     new=IncidentStatus.approved if decision=="upheld" else IncidentStatus.revoked
     recipients=(await db.scalars(select(AlertDelivery.community_id).where(
         AlertDelivery.incident_id==x.id,AlertDelivery.state=="delivered",
@@ -365,16 +366,41 @@ async def resolve_dispute(reference:str,decision:str=Query(...,pattern="^(upheld
             db.add(AlertDelivery(incident_id=x.id,community_id=cid,
                 event_type=await delivery_event(db,x.id,cid,"upheld"),state="queued"))
     else:
+        # Remove only this successfully appealed incident's evidence. If storage is
+        # temporarily unavailable, leave the incident disputed and retryable.
+        evidence_rows=(await db.scalars(select(EvidenceMetadata).where(
+            EvidenceMetadata.incident_id==x.id))).all()
+        for evidence in evidence_rows:
+            try:
+                await asyncio.to_thread(delete_evidence,evidence.storage_key)
+            except FileNotFoundError:
+                pass
+            except Exception:
+                log.exception("Appeal accepted but evidence cleanup failed for %s",evidence.id)
+                raise HTTPException(503,"Evidence removal is pending; retry the appeal resolution.")
+            await db.delete(evidence)
+        # Corrections need the original account ID until each receiving chat has
+        # acknowledged the revocation. The delivery worker clears this snapshot
+        # immediately after a successful send.
         for cid in recipients:
             db.add(AlertDelivery(incident_id=x.id,community_id=cid,
-                event_type=await delivery_event(db,x.id,cid,"revoked"),state="queued"))
+                event_type=await delivery_event(db,x.id,cid,"revoked"),state="queued",
+                telegram_user_id_snapshot=original_telegram_id))
+        x.telegram_user_id=0
+        x.category=IncidentCategory.other
+        x.description="[REDACTED: successful appeal]"
+        x.public_summary=None
+        appeal_rows=(await db.scalars(select(ReviewDecision).where(
+            ReviewDecision.incident_id==x.id,ReviewDecision.reason.like("Appeal:%")))).all()
+        for appeal_row in appeal_rows:
+            appeal_row.reason="Appeal accepted; original appeal text redacted."
     x.status=new
     db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,
         previous_status=old,new_status=new,reason="Dispute resolution: "+reason))
     await audit(db,actor.telegram_id,"incident.dispute_resolved","incident",x.id,
-        {"decision":decision,"status":new.value})
+        {"decision":decision,"status":new.value,"evidence_metadata_removed":len(evidence_rows) if decision=="overturned" else 0})
     await db.commit()
-    return {"reference":reference,"status":new.value,"corrections_queued":decision=="overturned"}
+    return {"reference":reference,"status":new.value,"corrections_queued":len(recipients) if decision=="overturned" else 0}
 
 @app.post("/api/v1/incidents/{reference}/revoke")
 async def revoke(reference:str,reason:str=Query(...,min_length=10),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
