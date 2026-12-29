@@ -61,7 +61,9 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 - A user can request an export of data associated with their Telegram account. The current export includes incident records involving the account, its community observations, privacy requests and review actions initiated by that account; evidence file bytes, other reviewers' private notes, delivery history and central audit logs are excluded.
 - A user can submit a deletion request, withdraw it while it is still pending, and authorized network moderators can approve or reject it.
 - Withdrawal changes only the request status; it does not delete account data.
-- **Approval currently records a decision only. It does not execute deletion or anonymization.** A verified deletion policy must define how to treat approved incident evidence, target identifiers, delivery records, audit trails, backups, legal holds and previously notified communities before execution is implemented.
+- An approved deletion request does not erase every incident involving the requester. If the account appears in several complaints, only the specific incident whose appeal was upheld (API dispute outcome `overturned`, resulting in `revoked`) is eligible for removal/redaction. Other complaints remain intact, including those whose appeals were rejected and whose incident decisions remain in force.
+- The eligible appealed incident must be removed from active account lookup and future alerting; its evidence and identifying/report content are the removal scope. Keep a minimal audit trail and delivery/correction history so the system can prove that the appeal was reviewed and corrections were issued. Do not erase unrelated complaints, other submitters' records, or their evidence.
+- **Approval currently records a decision only. It does not execute this scoped removal/redaction.** Execution still needs a verified database/storage operation and migration that preserves required audit and delivery references.
 - Other reviewers' private notes are excluded from a user's export.
 - Corrections and revocations are delivered to communities that received the original alert; they are not suppressed by a community's network disconnect.
 
@@ -76,7 +78,7 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 ## Decisions required before production
 
 1. Legal review of lawful basis, roles/controller relationships, notice/consent language, data-subject rights, cross-border transfers and applicable retention obligations.
-2. Define and implement deletion/anonymization, including treatment of backups, audit trails, approved incidents and notices already delivered.
+2. Implement the scoped appealed-incident removal rule: remove only the incident whose appeal was upheld (`overturned`/`revoked`), its evidence and identifying/report content; retain unrelated complaints and minimal audit/delivery correction history.
 3. Define a retention schedule for incident records, evidence, appeals, delivery history, audit events and privacy requests.
 4. Publish a user-facing privacy notice and terms before collecting real incident reports.
 5. Complete a security assessment and penetration test.
