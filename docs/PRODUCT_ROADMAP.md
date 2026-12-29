@@ -188,3 +188,5 @@ These changes are committed to `feature/staging-deploy`. They are repository cha
 - [x] Allowed network administrators to submit staff appeals through the same controlled appeal workflow as other network moderators.
 
 - [x] Applied network-admin moderator permissions consistently to community incident submissions and evidence uploads, matching the central authorization helper.
+
+- [x] Added a secret-safe internal Telegram identity check: API reports only its bot numeric ID, and the bot compares it with its own Telegram identity at startup. A mismatch stops the bot with a non-secret diagnostic; a not-yet-deployed API endpoint is tolerated during rolling updates.
