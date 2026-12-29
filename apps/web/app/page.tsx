@@ -268,11 +268,14 @@ export default function Home() {
 
   async function appeal(reference:string){
     const reason=appealReasons[reference]||'';const proof=appealEvidence[reference];setBusy(true);setError('');setNotice('');
-    try{await request('/api/v1/incidents/'+reference+'/appeal',{method:'POST',body:JSON.stringify({reason})});
-      let message='Оспаривание '+reference+' отправлено.';
-      if(proof){const data=new FormData();data.append('file',proof);await request('/api/v1/evidence/'+reference,{method:'POST',body:data});message+=' Доказательство приложено.'}
-      setNotice(message);setAppealReasons(v=>({...v,[reference]:''}));setAppealEvidence(v=>({...v,[reference]:null}));await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось отправить оспаривание или доказательство')}
+    try{
+      if(!proof)throw new Error('Для апелляции обязательно приложи доказательство.');
+      const data=new FormData();data.append('file',proof);
+      await request('/api/v1/evidence/'+reference,{method:'POST',body:data});
+      await request('/api/v1/incidents/'+reference+'/appeal',{method:'POST',body:JSON.stringify({reason})});
+      setNotice('Апелляция '+reference+' с доказательством отправлена на рассмотрение.');
+      setAppealReasons(v=>({...v,[reference]:''}));setAppealEvidence(v=>({...v,[reference]:null}));await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось отправить апелляцию или доказательство')}
     finally{setBusy(false)}
   }
   async function downloadEvidence(item:Evidence){
@@ -335,7 +338,7 @@ export default function Home() {
       <div className="panel-title"><div><h2><Gavel/> Подать апелляцию</h2><p>Найди запись по своему Telegram ID или username и выбери конкретную жалобу, которую оспариваешь.</p></div></div>
       <div className="lookup"><input placeholder="Твой Telegram ID или @username" value={appealIdentifier} onChange={e=>setAppealIdentifier(e.target.value.trim())}/><button disabled={appealLookupBusy||!appealIdentifier.trim()} onClick={findAppealRecords}><Search size={16}/>{appealLookupBusy?'Поиск…':'Найти мои жалобы'}</button></div>
       {appealLookupResult&&<div className="appeal-results"><div className="appeal-identity"><b>Аккаунт: {appealLookupResult.telegram_id||'не найден'}</b><small>{appealLookupResult.notice}</small></div>
-        {appealLookupResult.matches?.filter((x:any)=>x.status==='approved').length?appealLookupResult.matches.filter((x:any)=>x.status==='approved').map((x:any)=><div className="appeal-record" key={x.reference}><div className="report-head"><div><b>{x.reference}</b><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className="status status-approved">Одобрена</span></div><p>{x.summary||'Публичное описание отсутствует.'}</p><label>Почему запись неверна?<textarea value={appealReasons[x.reference]||''} onChange={e=>setAppealReasons(v=>({...v,[x.reference]:e.target.value}))} minLength={20} maxLength={2000} placeholder="Опиши, почему эта жалоба относится к ошибке или неверным сведениям (от 20 символов)."/></label><label className="attach-more">Приложить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>setAppealEvidence(v=>({...v,[x.reference]:e.target.files?.[0]||null}))}/></label><button className="submit" disabled={busy||(appealReasons[x.reference]||'').trim().length<20} onClick={()=>appeal(x.reference)}>Подать апелляцию по {x.reference}</button></div>):<p className="empty">Нет одобренных записей, которые можно оспорить. Апелляции по уже оспариваемым и отклонённым записям повторно не принимаются.</p>}
+        {appealLookupResult.matches?.filter((x:any)=>x.status==='approved').length?appealLookupResult.matches.filter((x:any)=>x.status==='approved').map((x:any)=><div className="appeal-record" key={x.reference}><div className="report-head"><div><b>{x.reference}</b><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className="status status-approved">Одобрена</span></div><p>{x.summary||'Публичное описание отсутствует.'}</p><label>Почему запись неверна?<textarea value={appealReasons[x.reference]||''} onChange={e=>setAppealReasons(v=>({...v,[x.reference]:e.target.value}))} minLength={20} maxLength={2000} placeholder="Опиши, почему эта жалоба относится к ошибке или неверным сведениям (от 20 символов)."/></label><label className="attach-more">Приложить доказательство<input type="file" required accept="image/jpeg,image/png,application/pdf" onChange={e=>setAppealEvidence(v=>({...v,[x.reference]:e.target.files?.[0]||null}))}/></label><button className="submit" disabled={busy||(appealReasons[x.reference]||'').trim().length<20||!appealEvidence[x.reference]} onClick={()=>appeal(x.reference)}>Подать апелляцию по {x.reference}</button></div>):<p className="empty">Нет одобренных записей, которые можно оспорить. Апелляции по уже оспариваемым и отклонённым записям повторно не принимаются.</p>}
       </div>}
     </section>
 
