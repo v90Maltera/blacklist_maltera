@@ -572,13 +572,21 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
     if x.status not in allowed_statuses:
         raise HTTPException(409,"Evidence can be attached to pending or under-review incidents, disputed incidents by moderators, or approved incidents by the reported account")
     current_files=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
-    if current_files>=5: raise HTTPException(409,"This incident already has the maximum of five evidence files")
-    await enforce_rate_limit(db,actor.telegram_id,"evidence_upload",5,86400)
+    if current_files>=6: raise HTTPException(409,"This incident already has the maximum of six evidence files")
+    await enforce_rate_limit(db,actor.telegram_id,"evidence_upload",6,86400)
     allowed={"image/jpeg":b"\xff\xd8\xff","image/png":b"\x89PNG\r\n\x1a\n","application/pdf":b"%PDF-"}
-    if file.content_type not in allowed: raise HTTPException(415,"Unsupported evidence type")
+    video_types={"video/mp4","video/webm"}
+    if file.content_type not in allowed and file.content_type not in video_types:
+        raise HTTPException(415,"Unsupported evidence type. Use JPEG, PNG, PDF, MP4 or WebM")
     data=await file.read(settings.evidence_max_bytes+1)
-    if not data or len(data)>settings.evidence_max_bytes or not data.startswith(allowed[file.content_type]):
-        raise HTTPException(415,"Evidence is invalid or exceeds the size limit")
+    valid_video = (
+        file.content_type=="video/mp4" and len(data)>=12 and data[4:8]==b"ftyp"
+    ) or (
+        file.content_type=="video/webm" and data.startswith(b"\x1a\x45\xdf\xa3")
+    )
+    valid_file = file.content_type in allowed and data.startswith(allowed[file.content_type])
+    if not data or len(data)>settings.evidence_max_bytes or not (valid_file or valid_video):
+        raise HTTPException(415,"Evidence is invalid or exceeds the 12 MB size limit")
     try:
         await asyncio.to_thread(scan_bytes, data)
     except MalwareDetected:
