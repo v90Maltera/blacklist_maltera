@@ -117,6 +117,10 @@ class Observation(BaseModel):
     user_username: str | None = Field(default=None, max_length=32)
     source: str = Field(default="telegram_update", max_length=32)
 
+@app.get("/")
+async def root():
+    return {"service":"blacklist-network-api","status":"ok","health":"/health/ready"}
+
 @app.get("/health")
 async def health():
     return {"status":"ok","service":"blacklist-network-api","time":datetime.now(timezone.utc)}
