@@ -23,7 +23,7 @@ from .review_policy import may_review_incident, may_review_privacy_request
 from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, AccountAlias, CategoryDefinition, Incident,
-    IncidentCategory, IncidentStatus, EvidenceMetadata, ReviewDecision,
+    IncidentCategory, IncidentStatus, EvidenceMetadata, IncidentAssignment, ReviewDecision,
     AlertDelivery, AuditEvent, RateLimitEvent, NetworkRoleAssignment, PrivacyRequest,
 )
 
