@@ -177,3 +177,8 @@ These changes are committed to `feature/staging-deploy`. They are repository cha
 - [x] Added per-community alert category preferences for community administrators. Empty selection means all active categories; selected categories are validated against the active network category catalog and applied before new approval notifications are queued.
 - [x] Added a database migration for category preferences; the API container applies Alembic migrations on startup.
 - [x] Added moderator assignment history, self-assignment, senior/admin reassignment, unassignment, assignment filters and workload counts. Assignments are released when a case is appealed or a moderation decision closes the active review.
+
+
+- [x] Assignment enforcement is server-side: ordinary moderators cannot take over another moderator's assigned case, and only the assigned moderator or senior/network administrators can complete it.
+- [x] The reporter and the reported Telegram account are both barred from reviewing or resolving their own case.
+- [x] Category preferences are checked again at delivery time, so a queued alert is cancelled if a community disables that category before it is sent.
