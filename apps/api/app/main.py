@@ -200,10 +200,10 @@ async def me(actor: Actor = Depends(current_actor)):
 @app.get("/api/v1/overview")
 async def overview(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
     communities = await db.scalar(select(func.count()).select_from(Community).where(Community.is_active.is_(True), Community.network_enabled.is_(True))) or 0
-    approved = await db.scalar(select(func.count()).select_from(Incident).where(Incident.status == IncidentStatus.approved)) or 0
+    approved_accounts = await db.scalar(select(func.count(func.distinct(Incident.telegram_user_id))).select_from(Incident).where(Incident.status == IncidentStatus.approved, Incident.telegram_user_id > 0)) or 0
     pending = await db.scalar(select(func.count()).select_from(Incident).where(Incident.status.in_([IncidentStatus.pending,IncidentStatus.under_review]))) or 0
     queued = await db.scalar(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.state == "queued")) or 0
-    return {"mode":"live","connected_communities":communities,"approved_incidents":approved,"pending_reviews":pending,"queued_alerts":queued}
+    return {"mode":"live","connected_communities":communities,"approved_accounts":approved_accounts,"pending_reviews":pending,"queued_alerts":queued}
 
 @app.get("/api/v1/my-communities")
 async def my_communities(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
@@ -389,7 +389,7 @@ async def lookup_identifier(identifier: str = Query(..., min_length=4, max_lengt
         alias_seen = alias.last_seen_at
     await enforce_rate_limit(db,actor.telegram_id,"account_lookup",20,60)
     rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==telegram_id,
-        Incident.status.in_([IncidentStatus.approved,IncidentStatus.disputed])).order_by(Incident.created_at.desc()))).all()
+        Incident.status == IncidentStatus.approved).order_by(Incident.created_at.desc()))).all()
     await audit(db,actor.telegram_id,"account.lookup","telegram_account",telegram_id,{"matches":len(rows),"lookup_username":value if not value.isdigit() else None})
     await db.commit()
     return {"telegram_id":telegram_id,"username":None if value.isdigit() else value,"resolved":True,"alias_last_seen_at":alias_seen,"matches":[{"reference":x.public_ref,"category":x.category,"summary":x.public_summary,"status":x.status.value,"created_at":x.created_at} for x in rows],"notice":"Проверка выполнена по Telegram ID. Username — изменяемый псевдоним; связь основана на последнем наблюдении бота."}
@@ -398,7 +398,7 @@ async def lookup_identifier(identifier: str = Query(..., min_length=4, max_lengt
 async def lookup(telegram_id:int,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     await enforce_rate_limit(db,actor.telegram_id,"account_lookup",20,60)
     rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==telegram_id,
-        Incident.status.in_([IncidentStatus.approved,IncidentStatus.disputed])).order_by(Incident.created_at.desc()))).all()
+        Incident.status == IncidentStatus.approved).order_by(Incident.created_at.desc()))).all()
     await audit(db,actor.telegram_id,"account.lookup","telegram_account",telegram_id,{"matches":len(rows)})
     await db.commit()
     return {"telegram_id":telegram_id,"matches":[{"reference":x.public_ref,"category":x.category,
