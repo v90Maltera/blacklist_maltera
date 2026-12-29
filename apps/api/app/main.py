@@ -213,6 +213,28 @@ async def my_communities(actor: Actor = Depends(current_actor), db: AsyncSession
         "network_enabled":x.network_enabled,"alerts_enabled":x.alerts_enabled,
         "observations_enabled":x.observations_enabled} for x in rows]
 
+@app.get("/api/v1/my-communities/overview")
+async def my_communities_overview(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
+    """Return aggregate-only analytics for communities the actor administers."""
+    rows=(await db.execute(select(Community).join(CommunityAdmin,CommunityAdmin.community_id==Community.id).where(
+        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True),Community.is_active.is_(True)))).scalars().all()
+    result=[]
+    for community in rows:
+        observed=await db.scalar(select(func.count()).select_from(CommunityAccountObservation).where(
+            CommunityAccountObservation.community_id==community.id)) or 0
+        admins=await db.scalar(select(func.count()).select_from(CommunityAdmin).where(
+            CommunityAdmin.community_id==community.id,CommunityAdmin.is_active.is_(True))) or 0
+        delivered=await db.scalar(select(func.count()).select_from(AlertDelivery).where(
+            AlertDelivery.community_id==community.id,AlertDelivery.state=="delivered")) or 0
+        queued=await db.scalar(select(func.count()).select_from(AlertDelivery).where(
+            AlertDelivery.community_id==community.id,AlertDelivery.state=="queued")) or 0
+        failed=await db.scalar(select(func.count()).select_from(AlertDelivery).where(
+            AlertDelivery.community_id==community.id,AlertDelivery.state=="failed")) or 0
+        result.append({"id":str(community.id),"observed_accounts":observed,"active_admins":admins,
+            "alerts_delivered":delivered,"alerts_queued":queued,"alerts_failed":failed})
+    return result
+
+
 @app.post("/api/v1/my-communities/{community_id}/settings")
 async def update_community_settings(community_id:uuid.UUID,payload:CommunitySettings,
     actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
