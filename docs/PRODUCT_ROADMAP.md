@@ -169,3 +169,6 @@ These changes are committed to `feature/staging-deploy`. They are repository cha
 
 - [x] Added a distinct `network_admin` role. Network admins can moderate cases, review privacy requests, manage incident categories, approve/reject community onboarding and read the audit log; they cannot grant/revoke network-wide roles or use super-admin-only controls.
 - [x] Network-wide role grants remain super-admin-only, and network-admin authorization is enforced in the API rather than only in the interface.
+
+
+- [x] Added network-admin access to list active communities and independently enable/disable network participation, observations and alerts. Every change is serialized, audited with before/after values and enforced server-side.
