@@ -570,7 +570,7 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
     if is_network_moderator:
         allowed_statuses.add(IncidentStatus.disputed)
     if x.status not in allowed_statuses:
-        raise HTTPException(409,"Evidence can only be attached while an incident is pending, under review or disputed")
+        raise HTTPException(409,"Evidence can be attached to pending or under-review incidents, disputed incidents by moderators, or approved incidents by the reported account")
     current_files=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
     if current_files>=5: raise HTTPException(409,"This incident already has the maximum of five evidence files")
     await enforce_rate_limit(db,actor.telegram_id,"evidence_upload",5,86400)
