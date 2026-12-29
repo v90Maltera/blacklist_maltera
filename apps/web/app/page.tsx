@@ -102,13 +102,16 @@ export default function Home() {
     if(communityDeliveriesRes.ok)setCommunityDeliveries(await communityDeliveriesRes.json());else setCommunityDeliveries([]);
     if(categoryRes.ok){const rows:Category[]=await categoryRes.json();if(rows.length){setCategories(rows);if(!rows.some(x=>x.code===category&&x.is_active))setCategory(rows[0].code)}}
     if(['super_admin','network_admin'].includes(me.role)){
-      const [rolesRes,auditRes,communityQueueRes]=await Promise.all([
-        fetch(API+'/api/v1/network/roles',{headers:h}),fetch(API+'/api/v1/audit?limit=30',{headers:h}),
+      const [auditRes,communityQueueRes]=await Promise.all([
+        fetch(API+'/api/v1/audit?limit=30',{headers:h}),
         fetch(API+'/api/v1/network/communities/pending',{headers:h})
       ]);
-      if(rolesRes.ok)setRoleAssignments(await rolesRes.json());
       if(auditRes.ok)setAuditRows(await auditRes.json());
       if(communityQueueRes.ok)setPendingCommunities(await communityQueueRes.json());
+      if(me.role==='super_admin'){
+        const rolesRes=await fetch(API+'/api/v1/network/roles',{headers:h});
+        if(rolesRes.ok)setRoleAssignments(await rolesRes.json());
+      } else setRoleAssignments([]);
     } else {setRoleAssignments([]);setAuditRows([]);setPendingCommunities([])}
     if(MOD_ROLES.includes(me.role)){
       const [r,privacyQueueRes,moderatorOverviewRes]=await Promise.all([
@@ -518,6 +521,10 @@ export default function Home() {
       {roleAssignments.length?roleAssignments.map(x=><div className="role-row" key={x.telegram_id}><div><b>{x.telegram_id}</b><small>{x.role.replaceAll('_',' ')} · назначил {x.granted_by}</small></div><button className="small danger-outline" disabled={busy} onClick={()=>revokeRole(x.telegram_id)}>Снять роль</button></div>):<p className="empty">Пока нет ролей, назначенных из панели.</p>}
       <div className="audit-head"><h3>Журнал последних действий</h3><span>30 событий</span></div>
       {auditRows.map((x,i)=><div className="audit-row" key={x.action+'-'+x.object_id+'-'+i}><div><b>{x.action}</b><small>{x.object_type} · {x.object_id} · исполнитель {x.actor??'system'}</small></div><time>{new Date(x.created_at).toLocaleString('ru-RU')}</time></div>)}
+    </section>}
+    {role==='network_admin'&&<section className="panel"><div className="panel-title"><div><h2><Activity/> Журнал сетевых действий</h2><p>Последние административные и модераторские действия.</p></div><span className="count">{auditRows.length}</span></div>
+      {auditRows.map((x,i)=><div className="audit-row" key={x.action+'-'+x.object_id+'-'+i}><div><b>{x.action}</b><small>{x.object_type} · {x.object_id} · исполнитель {x.actor??'system'}</small></div><time>{new Date(x.created_at).toLocaleString('ru-RU')}</time></div>)}
+      {!auditRows.length?<p className="empty">Журнал пока пуст.</p>:null}
     </section>}
     <footer>© 2026 BLACKLIST NETWORK · Telegram ID идентифицирует аккаунт, а не личность человека. Отсутствие совпадений не гарантирует безопасность.</footer>
   </main>
