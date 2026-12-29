@@ -41,7 +41,7 @@ allowed_origins = {settings.web_origin}
 if settings.app_env != "production":
     allowed_origins.add("http://localhost:3000")
 app.add_middleware(CORSMiddleware, allow_origins=sorted(allowed_origins),
-    allow_credentials=False, allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_credentials=False, allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-Internal-Secret"])
 
 @app.middleware("http")
