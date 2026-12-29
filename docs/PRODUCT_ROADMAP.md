@@ -186,3 +186,5 @@ These changes are committed to `feature/staging-deploy`. They are repository cha
 
 - [x] Hardened the frozen initial migration: it now builds and drops the exact pre-incremental schema without private SQLAlchemy column-collection mutation, and excludes tables/columns introduced by later revisions.
 - [x] Allowed network administrators to submit staff appeals through the same controlled appeal workflow as other network moderators.
+
+- [x] Applied network-admin moderator permissions consistently to community incident submissions and evidence uploads, matching the central authorization helper.
