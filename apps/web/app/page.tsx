@@ -111,7 +111,7 @@ export default function Home() {
   }
 
   const statusLabel=(value:string)=>({pending:'Ожидает проверки',under_review:'На доработке',disputed:'Оспаривается',approved:'Одобрено',rejected:'Отклонено',revoked:'Отозвано'}[value]||value);
-  const categoryLabel=(value:string)=>Object.fromEntries(CATEGORIES).get(value)||value;
+  const categoryLabel=(value:string)=>new Map<string,string>(CATEGORIES).get(value)||value;
   const statusPriority=(value:string)=>({disputed:0,pending:1,under_review:2,approved:3,rejected:4,revoked:5}[value]??6);
   const filteredIncidents=incidents.filter(item=>{
     const statusMatch=incidentStatusFilter==='all'||
