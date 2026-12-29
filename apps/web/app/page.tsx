@@ -6,7 +6,8 @@ import { ShieldCheck, Search, Users, Activity, AlertTriangle, Fingerprint, Netwo
 declare global {
   interface Window { Telegram?: { WebApp?: { initData: string; ready(): void; expand(): void } } }
 }
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:8000' : '');
+const API_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_API_URL) || process.env.NODE_ENV === 'development';
 const MOD_ROLES = ['network_moderator','senior_moderator','super_admin'];
 const CATEGORIES = [
   ['impersonation','Имитация личности / проекта'],
@@ -64,6 +65,7 @@ export default function Home() {
   const headers=useCallback((extra:Record<string,string>={})=>({'X-Telegram-Init-Data':initData,...extra}),[initData]);
   const loadData=useCallback(async()=>{
     if(!initData)return;
+    if(!API_CONFIGURED){setError('API сервиса ещё не подключён. Панель будет доступна после настройки серверной части.');return;}
     const h=headers();
     const [meRes,statsRes,communityRes,mineRes]=await Promise.all([
       fetch(API+'/api/v1/me',{headers:h}),fetch(API+'/api/v1/overview',{headers:h}),
