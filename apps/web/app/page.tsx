@@ -58,6 +58,7 @@ export default function Home() {
   const [reviewReason,setReviewReason]=useState('');
   const [publicSummary,setPublicSummary]=useState('');
   const [appealReasons,setAppealReasons]=useState<Record<string,string>>({});
+  const [appealEvidence,setAppealEvidence]=useState<Record<string,File|null>>({});
   const [showSubmit,setShowSubmit]=useState(false);
   const [roleAssignments,setRoleAssignments]=useState<RoleAssignment[]>([]);
   const [auditRows,setAuditRows]=useState<AuditRow[]>([]);
@@ -137,6 +138,14 @@ export default function Home() {
       await request('/api/v1/categories',{method:'POST',body:JSON.stringify({code:newCategoryCode.trim().toLowerCase(),label:newCategoryLabel.trim(),description:newCategoryDescription.trim(),requires_evidence:newCategoryRequiresEvidence,sort_order:100})});
       setNewCategoryCode('');setNewCategoryLabel('');setNewCategoryDescription('');setNotice('Категория добавлена.');await loadData();
     }catch(e){setError(e instanceof Error?e.message:'Не удалось добавить категорию')}
+    finally{setBusy(false)}
+  }
+  async function editCategory(item:Category){
+    const label=window.prompt('Название категории',item.label);if(label===null||label.trim().length<2)return;
+    const description=window.prompt('Описание категории',item.description||'');if(description===null)return;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/categories/'+item.code,{method:'PATCH',body:JSON.stringify({label:label.trim(),description:description.trim()})});setNotice('Категория обновлена.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось изменить категорию')}
     finally{setBusy(false)}
   }
   async function toggleCategory(item:Category){
@@ -238,10 +247,12 @@ export default function Home() {
     finally{setBusy(false)}
   }
   async function appeal(reference:string){
-    const reason=appealReasons[reference]||'';setBusy(true);setError('');setNotice('');
+    const reason=appealReasons[reference]||'';const proof=appealEvidence[reference];setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/incidents/'+reference+'/appeal',{method:'POST',body:JSON.stringify({reason})});
-      setNotice('Оспаривание '+reference+' отправлено.');setAppealReasons(v=>({...v,[reference]:''}));await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось отправить оспаривание')}
+      let message='Оспаривание '+reference+' отправлено.';
+      if(proof){const data=new FormData();data.append('file',proof);await request('/api/v1/evidence/'+reference,{method:'POST',body:data});message+=' Доказательство приложено.'}
+      setNotice(message);setAppealReasons(v=>({...v,[reference]:''}));setAppealEvidence(v=>({...v,[reference]:null}));await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось отправить оспаривание или доказательство')}
     finally{setBusy(false)}
   }
   async function downloadEvidence(item:Evidence){
@@ -317,7 +328,7 @@ export default function Home() {
 
     <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка аккаунта</h2><p>Поиск среди одобренных и оспариваемых записей сети.</p></div></div>
       <div className="lookup"><input placeholder="Введите Telegram ID или @username" value={id} onChange={e=>setId(e.target.value.trim())}/><button disabled={!initData||!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(id.trim())} onClick={lookup}><Search size={16}/> Проверить аккаунт</button></div>
-      {result&&<div className="result"><b>Найдено записей: {result.matches.length}</b>{result.matches.map((x:any)=><div className="match" key={x.reference}><span>{x.reference} · {x.category} · {x.status}</span><p>{x.summary||'Нет публичного описания.'}</p></div>)}<small>{result.notice}</small></div>}
+      {result&&<div className="result">{result.telegram_id&&<b>Проверенный Telegram ID: {result.telegram_id}</b>}<b>Найдено записей: {result.matches.length}</b>{!result.matches.length&&<p>Подтверждённых или оспариваемых записей не найдено.</p>}{result.matches.map((x:any)=><div className="match" key={x.reference}><span>{x.reference} · {x.category} · {x.status}</span><p>{x.summary||'Нет публичного описания.'}</p></div>)}<small>{result.notice}</small></div>}
     </section>
 
     <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Управление подключением, наблюдениями и предупреждениями.</p></div><span className="count">{communities.length}</span></div>
@@ -342,7 +353,7 @@ export default function Home() {
         <p className="form-note wide">Заявка не создаёт публичного обвинения. До решения сетевого модератора уведомления в группы не отправляются. Telegram ID идентифицирует аккаунт, а не личность человека.</p>
         <button className="wide submit" disabled={busy||!communities.length||!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(targetId.trim())||description.trim().length<30}>{busy?'Отправка…':'Отправить на проверку'}</button>
       </form>}
-      {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{categoryLabel(x.category)} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{statusLabel(x.status)}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{(x.evidence_count||0)<5&&(['pending','under_review'].includes(x.status)||(MOD_ROLES.includes(role)&&x.status==='disputed'))&&<label className="attach-more">Добавить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>{const file=e.target.files?.[0];if(file)uploadEvidence(x.reference,file);e.currentTarget.value=''}}/></label>}{['approved','pending','under_review','rejected'].includes(x.status)&&<input aria-label="Причина оспаривания" placeholder="Причина оспаривания (от 20 символов)" value={appealReasons[x.reference]||''} onChange={e=>setAppealReasons(v=>({...v,[x.reference]:e.target.value}))} />}{['approved','pending','under_review','rejected'].includes(x.status)&&<button className="small secondary" disabled={busy||(appealReasons[x.reference]||'').trim().length<20} onClick={()=>appeal(x.reference)}>Оспорить</button>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
+      {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{categoryLabel(x.category)} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{statusLabel(x.status)}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{(x.evidence_count||0)<5&&(['pending','under_review'].includes(x.status)||(MOD_ROLES.includes(role)&&x.status==='disputed'))&&<label className="attach-more">Добавить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>{const file=e.target.files?.[0];if(file)uploadEvidence(x.reference,file);e.currentTarget.value=''}}/></label>}{['approved','pending','under_review','rejected'].includes(x.status)&&<input aria-label="Причина оспаривания" placeholder="Причина оспаривания (от 20 символов)" value={appealReasons[x.reference]||''} onChange={e=>setAppealReasons(v=>({...v,[x.reference]:e.target.value}))} />}{['approved','pending','under_review','rejected'].includes(x.status)&&<label className="attach-more">Доказательство апелляции<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>setAppealEvidence(v=>({...v,[x.reference]:e.target.files?.[0]||null}))}/></label>}{['approved','pending','under_review','rejected'].includes(x.status)&&<button className="small secondary" disabled={busy||(appealReasons[x.reference]||'').trim().length<20} onClick={()=>appeal(x.reference)}>Оспорить</button>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
     </section>
 
     <section className="panel">
@@ -367,7 +378,7 @@ export default function Home() {
         <label className="wide"><span><input type="checkbox" checked={newCategoryRequiresEvidence} onChange={e=>setNewCategoryRequiresEvidence(e.target.checked)}/> Требовать доказательства</span></label>
         <button className="wide submit" disabled={busy||newCategoryCode.length<2||newCategoryLabel.trim().length<2}>Добавить категорию</button>
       </form>
-      {categories.map(item=><div className="privacy-row" key={item.code}><div><b>{item.label}</b><small>{item.code} · {item.description||'Без описания'} · {item.requires_evidence?'Нужны доказательства':'Доказательства необязательны'}</small></div><div className="privacy-row-actions"><span className={'status '+(item.is_active?'status-approved':'status-revoked')}>{item.is_active?'Активна':'В архиве'}</span><button className="small secondary" disabled={busy} onClick={()=>toggleCategory(item)}>{item.is_active?'Архивировать':'Восстановить'}</button></div></div>)}
+      {categories.map(item=><div className="privacy-row" key={item.code}><div><b>{item.label}</b><small>{item.code} · {item.description||'Без описания'} · {item.requires_evidence?'Нужны доказательства':'Доказательства необязательны'}</small></div><div className="privacy-row-actions"><span className={'status '+(item.is_active?'status-approved':'status-revoked')}>{item.is_active?'Активна':'В архиве'}</span><button className="small secondary" disabled={busy} onClick={()=>editCategory(item)}>Изменить</button><button className="small secondary" disabled={busy} onClick={()=>toggleCategory(item)}>{item.is_active?'Архивировать':'Восстановить'}</button></div></div>)}
     </section>}
     {MOD_ROLES.includes(role)&&<section className="panel">
       <div className="panel-title"><div><h2><LockKeyhole/> Очередь запросов на удаление</h2><p>Рассмотрение обращений по приватности. Одобрение не стирает данные автоматически.</p></div><span className="count">{privacyPending.length}</span></div>

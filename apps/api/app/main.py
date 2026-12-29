@@ -320,7 +320,7 @@ async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=
     q=select(Incident).order_by(Incident.created_at.desc(),Incident.id.desc()).limit(limit).offset(offset)
     if status: q=q.where(Incident.status==status)
     rows=(await db.scalars(q)).all()
-    return [{"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category.value,
+    return [{"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category,
         "status":x.status.value,"description":x.description,"created_at":x.created_at} for x in rows]
 
 @app.get("/api/v1/lookup")
@@ -343,7 +343,7 @@ async def lookup_identifier(identifier: str = Query(..., min_length=4, max_lengt
         Incident.status.in_([IncidentStatus.approved,IncidentStatus.disputed])).order_by(Incident.created_at.desc()))).all()
     await audit(db,actor.telegram_id,"account.lookup","telegram_account",telegram_id,{"matches":len(rows),"lookup_username":value if not value.isdigit() else None})
     await db.commit()
-    return {"telegram_id":telegram_id,"username":None if value.isdigit() else value,"resolved":True,"alias_last_seen_at":alias_seen,"matches":[{"reference":x.public_ref,"category":x.category.value,"summary":x.public_summary,"status":x.status.value,"created_at":x.created_at} for x in rows],"notice":"Проверка выполнена по Telegram ID. Username — изменяемый псевдоним; связь основана на последнем наблюдении бота."}
+    return {"telegram_id":telegram_id,"username":None if value.isdigit() else value,"resolved":True,"alias_last_seen_at":alias_seen,"matches":[{"reference":x.public_ref,"category":x.category,"summary":x.public_summary,"status":x.status.value,"created_at":x.created_at} for x in rows],"notice":"Проверка выполнена по Telegram ID. Username — изменяемый псевдоним; связь основана на последнем наблюдении бота."}
 
 @app.get("/api/v1/incidents/{telegram_id}")
 async def lookup(telegram_id:int,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
@@ -352,7 +352,7 @@ async def lookup(telegram_id:int,actor:Actor=Depends(current_actor),db:AsyncSess
         Incident.status.in_([IncidentStatus.approved,IncidentStatus.disputed])).order_by(Incident.created_at.desc()))).all()
     await audit(db,actor.telegram_id,"account.lookup","telegram_account",telegram_id,{"matches":len(rows)})
     await db.commit()
-    return {"telegram_id":telegram_id,"matches":[{"reference":x.public_ref,"category":x.category.value,
+    return {"telegram_id":telegram_id,"matches":[{"reference":x.public_ref,"category":x.category,
         "summary":x.public_summary,"status":x.status.value,"created_at":x.created_at} for x in rows],
         "notice":"No match is not a safety guarantee. Telegram ID identifies an account, not a verified person."}
 
@@ -367,7 +367,7 @@ async def details(reference:str,actor:Actor=Depends(current_actor),db:AsyncSessi
         .where(AlertDelivery.incident_id==x.id)
         .order_by(AlertDelivery.created_at.desc(),AlertDelivery.id.desc()).limit(100))).all()
     delivery_total=await db.scalar(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.incident_id==x.id)) or 0
-    return {"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category.value,"status":x.status.value,
+    return {"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category,"status":x.status.value,
         "description":x.description,"public_summary":x.public_summary,
         "evidence":[{"id":str(e.id),"media_type":e.media_type,"sha256":e.sha256,"created_at":e.created_at} for e in ev],
         "review_history":[{"moderator_telegram_id":d.moderator_telegram_id,"previous_status":d.previous_status.value,
@@ -505,10 +505,11 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
     if not x: raise HTTPException(404,"Incident not found")
     is_network_moderator = actor.role in {"network_moderator","senior_moderator","super_admin"}
     is_submitter = x.submitted_by_telegram_id == actor.telegram_id
-    if not is_submitter and not is_network_moderator:
+    is_reported_user = x.telegram_user_id == actor.telegram_id
+    if not is_submitter and not is_reported_user and not is_network_moderator:
         raise HTTPException(403,"Not allowed to attach evidence")
     allowed_statuses = {IncidentStatus.pending, IncidentStatus.under_review}
-    if is_network_moderator:
+    if is_network_moderator or is_reported_user:
         allowed_statuses.add(IncidentStatus.disputed)
     if x.status not in allowed_statuses:
         raise HTTPException(409,"Evidence can only be attached while an incident is pending, under review or disputed")
@@ -665,7 +666,7 @@ async def internal_lookup(telegram_id:int,chat_id:int,x_internal_secret:str|None
         queued+=1
     await audit(db,None,"account.join_lookup","community",community.id,{"matches":len(rows),"telegram_id":telegram_id})
     await db.commit()
-    return {"matches":[{"reference":x.public_ref,"category":x.category.value,"summary":x.public_summary} for x in rows],
+    return {"matches":[{"reference":x.public_ref,"category":x.category,"summary":x.public_summary} for x in rows],
         "queued":queued}
 
 @app.get("/internal/alerts/next")
@@ -683,7 +684,7 @@ async def next_alert(x_internal_secret:str|None=Header(default=None),db:AsyncSes
         item.telegram_user_id_snapshot=None
         await db.commit(); return {"item":None}
     return {"item":{"id":str(item.id),"chat_id":community.telegram_chat_id,"event_type":item.event_type,
-        "reference":incident.public_ref,"telegram_id":item.telegram_user_id_snapshot if item.telegram_user_id_snapshot is not None else incident.telegram_user_id,"category":incident.category.value,
+        "reference":incident.public_ref,"telegram_id":item.telegram_user_id_snapshot if item.telegram_user_id_snapshot is not None else incident.telegram_user_id,"category":incident.category,
         "summary":incident.public_summary or "Центрально подтверждённый инцидент. Уточняйте контекст у модераторов сети."}}
 
 @app.post("/internal/alerts/{delivery_id}/result")
@@ -759,7 +760,7 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
         "exported_at": datetime.now(timezone.utc),
         "account": {"telegram_id": actor.telegram_id, "username": actor.username, "first_name": actor.first_name},
         "incidents": [{"reference": x.public_ref, "telegram_id": x.telegram_user_id,
-            "category": x.category.value, "description": x.description, "public_summary": x.public_summary,
+            "category": x.category, "description": x.description, "public_summary": x.public_summary,
             "status": x.status.value, "submitted_by_me": x.submitted_by_telegram_id == actor.telegram_id,
             "created_at": x.created_at, "updated_at": x.updated_at} for x in incidents],
         "observations": [{"community_id": str(x.community_id), "first_seen_at": x.first_seen_at,
