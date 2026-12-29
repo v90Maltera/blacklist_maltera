@@ -1,4 +1,4 @@
-"""Delivery policy keeps corrections deliverable after community disconnects."""
+"""Delivery policy preserves corrections without sending stale incident states."""
 from .models import IncidentStatus
 
 
@@ -12,6 +12,12 @@ def should_cancel_delivery(event_type: str, community, incident) -> bool:
             or not community.alerts_enabled
             or incident.status != IncidentStatus.approved
         )
-    # Disputes, upheld decisions and revocations must reach every original
-    # recipient even when the community has since disconnected or bot was removed.
+    # Corrections must reach original recipients even after disconnect, but a
+    # superseded correction must not be sent after a newer decision.
+    if event_type.startswith("disputed"):
+        return incident.status != IncidentStatus.disputed
+    if event_type.startswith("upheld"):
+        return incident.status != IncidentStatus.approved
+    if event_type.startswith("revoked"):
+        return incident.status != IncidentStatus.revoked
     return False
