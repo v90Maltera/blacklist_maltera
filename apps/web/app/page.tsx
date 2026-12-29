@@ -303,6 +303,7 @@ export default function Home() {
     const all=categories.map(item=>item.code);
     const current=c.alert_categories?.length?[...c.alert_categories]:[...all];
     const next=enabled?[...new Set([...current,code])]:current.filter(item=>item!==code);
+    if(!next.length){setError('Оставь хотя бы одну категорию или выбери все категории.');return}
     const stored=next.length===all.length?[]:next;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/settings',{method:'POST',body:JSON.stringify({alert_categories:stored})});
