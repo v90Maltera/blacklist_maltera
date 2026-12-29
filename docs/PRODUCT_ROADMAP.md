@@ -143,3 +143,20 @@ This roadmap defines the product surfaces for four distinct audiences. It is a p
 - [x] Added owner dashboard metric cards for those aggregates.
 - [x] Enforced evidence attachment policy server-side: up to six image/PDF files OR one video, never a mixture. This is enforced even when evidence is added later from the report history.
 - [ ] Deploy and verify these changes after the Vercel deployment quota resets; API deployment must also be checked before considering the owner analytics live.
+
+
+## Additional implementation completed
+
+- [x] Community owners can add and remove local community administrators by Telegram numeric ID. Changes are audited, only an active community administrator or network super-admin can manage the list, and the last active administrator cannot be removed.
+- [x] Community dashboard returns the active local administrator IDs only to an authenticated administrator of that same community.
+- [x] Added a private “records about my account” endpoint and screen. An authenticated Telegram account can see the status of records about itself without seeing reporter identities, private evidence, or internal moderator notes.
+- [x] Added a personal privacy center: account data export, deletion-request submission, request status, and withdrawal of pending requests.
+- [x] Added a moderator privacy-request queue with independent review and an explicit warning that approval is not execution of deletion.
+- [x] Added moderator workload overview: global pending/under-review/appeal counts and each moderator's own decision totals.
+- [ ] Add durable case assignment/reassignment with conflict checks and a database migration before presenting assignment as available.
+- [ ] Add local community moderator roles distinct from community administrators, with verified Telegram rights and a migration.
+- [ ] Add configurable per-community alert categories and delivery windows.
+- [ ] Add coverage start date, alert delivery retry controls and ownership transfer workflow.
+- [ ] Add automated retention execution verification, off-site backup/restore drills and scanner/storage health alerts.
+
+These changes are committed to `feature/staging-deploy`. They are repository changes only and are not considered live until the API and frontend are deployed and verified.
