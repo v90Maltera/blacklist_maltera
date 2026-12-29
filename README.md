@@ -14,7 +14,7 @@ Telegram community incident-intelligence network. This repository is an early ru
 - Incident submissions from registered community admins.
 - Private evidence storage and centrally controlled moderation.
 - Approval queues alerts only for communities where an account was observed.
-- Appeal/revocation flow queues correction notices to communities that received prior alerts.
+- Appeal/revocation flow queues correction notices to communities that received prior alerts. A successful appeal redacts only that incident's target ID and report text, deletes its evidence objects, preserves the moderation/audit/delivery history, and retains the target ID only in each pending correction delivery until Telegram confirms that correction.
 - Audit events and idempotent alert-delivery records; a sent Telegram message is never falsely acknowledged as a send failure when the API acknowledgement times out.
 - Account holders can export their account-linked data, submit a deletion request, and withdraw it while it is pending; approval is a review decision only and does not erase records.
 
