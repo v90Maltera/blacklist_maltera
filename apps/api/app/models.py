@@ -40,6 +40,7 @@ class Community(Base):
     network_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     alerts_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     observations_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    alert_categories: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
