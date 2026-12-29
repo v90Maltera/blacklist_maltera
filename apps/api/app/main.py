@@ -425,6 +425,16 @@ async def my_submissions(limit:int=Query(50,ge=1,le=100),actor:Actor=Depends(cur
             "status":x.status.value,"description":x.description,"evidence_count":evidence_count,"created_at":x.created_at})
     return result
 
+@app.get("/api/v1/my-account/incidents")
+async def my_account_incidents(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    """Let an authenticated account see incident status without exposing reporter or private case data."""
+    rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==actor.telegram_id)
+        .order_by(Incident.created_at.desc()).limit(100))).all()
+    return [{"reference":x.public_ref,"category":x.category,"status":x.status.value,
+        "summary":x.public_summary if x.status==IncidentStatus.approved else None,
+        "created_at":x.created_at} for x in rows]
+
+
 @app.get("/api/v1/moderation/overview")
 async def moderation_overview(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     require_network_moderator(actor)
