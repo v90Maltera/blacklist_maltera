@@ -539,9 +539,14 @@ async def moderation_overview(actor:Actor=Depends(current_actor),db:AsyncSession
         ReviewDecision.moderator_telegram_id==actor.telegram_id,ReviewDecision.new_status==IncidentStatus.rejected)) or 0
     privacy_pending=await db.scalar(select(func.count()).select_from(PrivacyRequest).where(
         PrivacyRequest.status=="pending")) or 0
+    my_assigned=await db.scalar(select(func.count()).select_from(IncidentAssignment).where(
+        IncidentAssignment.assigned_to_telegram_id==actor.telegram_id,IncidentAssignment.is_active.is_(True))) or 0
+    unassigned=await db.scalar(select(func.count()).select_from(Incident).where(
+        Incident.status.in_([IncidentStatus.pending,IncidentStatus.under_review,IncidentStatus.disputed]),
+        ~Incident.id.in_(select(IncidentAssignment.incident_id).where(IncidentAssignment.is_active.is_(True))))) or 0
     return {"pending":pending,"under_review":under_review,"disputed":disputed,
         "my_decisions":my_decisions,"my_approvals":my_approvals,"my_rejections":my_rejections,
-        "privacy_requests_pending":privacy_pending}
+        "my_assigned":my_assigned,"unassigned":unassigned,"privacy_requests_pending":privacy_pending}
 
 
 @app.get("/api/v1/incidents")
@@ -628,6 +633,8 @@ async def assign_incident(reference:str,payload:IncidentAssignmentCreate,
         IncidentAssignment.incident_id==incident.id,IncidentAssignment.is_active.is_(True)).with_for_update())).all()
     if any(row.assigned_to_telegram_id==target_id for row in active):
         return {"assigned":True,"already_assigned":True,"telegram_id":target_id}
+    if active and actor.role not in {"network_admin","senior_moderator","super_admin"}:
+        raise HTTPException(409,"This case is already assigned to another moderator; only a senior reviewer can reassign it")
     previous=[row.assigned_to_telegram_id for row in active]
     for row in active:row.is_active=False
     db.add(IncidentAssignment(incident_id=incident.id,assigned_to_telegram_id=target_id,
