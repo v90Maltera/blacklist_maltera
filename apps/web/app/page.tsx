@@ -18,7 +18,7 @@ const DEFAULT_CATEGORIES = [
   {code:'other',label:'Другое',description:'Иные подтверждённые нарушения.',is_active:true,requires_evidence:true,sort_order:100}
 ];
 type Category = {code:string;label:string;description:string;is_active:boolean;requires_evidence:boolean;sort_order:number};
-type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean;admin_ids:number[]};
+type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean;alert_categories:string[];admin_ids:number[]};
 type CommunityMetric = {id:string;observed_accounts:number;active_admins:number;alerts_delivered:number;alerts_queued:number;alerts_failed:number};
 type NetworkCommunity = Community & {admin_ids:number[];observed_accounts:number;created_at:string};
 type OwnerDelivery = {id:string;community_id:string;community_title:string;incident_reference:string;event_type:string;state:string;attempts:number;last_error?:string|null;created_at:string;delivered_at?:string|null};
@@ -299,6 +299,18 @@ export default function Home() {
     catch(e){setError(e instanceof Error?e.message:'Не удалось обновить настройки')}
     finally{setBusy(false)}
   }
+  async function updateCommunityCategories(c:Community,code:string,enabled:boolean){
+    const all=categories.map(item=>item.code);
+    const current=c.alert_categories?.length?[...c.alert_categories]:[...all];
+    const next=enabled?[...new Set([...current,code])]:current.filter(item=>item!==code);
+    const stored=next.length===all.length?[]:next;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/my-communities/'+c.id+'/settings',{method:'POST',body:JSON.stringify({alert_categories:stored})});
+      setNotice('Категории предупреждений обновлены.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось обновить категории предупреждений')}
+    finally{setBusy(false)}
+  }
+
   async function disconnectCommunity(c:Community){
     if(!window.confirm('Отключить '+c.title+' от BLACKLIST NETWORK?'))return;
     setBusy(true);setError('');setNotice('');
@@ -459,6 +471,9 @@ export default function Home() {
           <label><input type="checkbox" checked={c.alerts_enabled} disabled={busy} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Новые предупреждения</label>
           {role==='super_admin'?<button className="small danger-outline" disabled={busy} onClick={()=>disconnectCommunity(c)}>Отключить от сети</button>:null}</>:<span className="form-note">Настройки станут доступны после одобрения заявки.</span>}
         </div>
+        {c.network_enabled&&c.alerts_enabled?<div className="community-category-settings"><b>Какие категории получать</b><small>Пустой список означает все активные категории.</small>
+          {categories.map(item=><label key={item.code}><input type="checkbox" checked={!c.alert_categories?.length||c.alert_categories.includes(item.code)} disabled={busy} onChange={e=>updateCommunityCategories(c,item.code,e.target.checked)}/>{item.label}</label>)}
+        </div>:null}
       </div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
     </section>
 
