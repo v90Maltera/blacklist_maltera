@@ -584,7 +584,9 @@ async def next_alert(x_internal_secret:str|None=Header(default=None),db:AsyncSes
     incident=await db.get(Incident,item.incident_id); community=await db.get(Community,item.community_id)
     from .delivery_policy import should_cancel_delivery
     if should_cancel_delivery(item.event_type, community, incident):
-        item.state="cancelled"; await db.commit(); return {"item":None}
+        item.state="cancelled"
+        item.telegram_user_id_snapshot=None
+        await db.commit(); return {"item":None}
     return {"item":{"id":str(item.id),"chat_id":community.telegram_chat_id,"event_type":item.event_type,
         "reference":incident.public_ref,"telegram_id":item.telegram_user_id_snapshot if item.telegram_user_id_snapshot is not None else incident.telegram_user_id,"category":incident.category.value,
         "summary":incident.public_summary or "Центрально подтверждённый инцидент. Уточняйте контекст у модераторов сети."}}
