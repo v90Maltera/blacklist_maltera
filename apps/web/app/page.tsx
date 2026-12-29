@@ -45,7 +45,6 @@ export default function Home() {
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
-  const [communityId,setCommunityId]=useState('');
   const [targetId,setTargetId]=useState('');
   const [category,setCategory]=useState('payment_fraud');
   const [categories,setCategories]=useState<Category[]>(DEFAULT_CATEGORIES);
@@ -81,7 +80,7 @@ export default function Home() {
     ]);
     if(!meRes.ok||!statsRes.ok)throw new Error('Не удалось подключиться к API');
     const me=await meRes.json();setRole(me.role);setStats(await statsRes.json());
-    if(communityRes.ok){const c=await communityRes.json();setCommunities(c);if(c.length&&!communityId){const active=c.find((x:Community)=>x.network_enabled);if(active)setCommunityId(String(active.chat_id))}}
+    if(communityRes.ok)setCommunities(await communityRes.json());
     if(mineRes.ok)setMine(await mineRes.json());
     if(categoryRes.ok){const rows:Category[]=await categoryRes.json();if(rows.length){setCategories(rows);if(!rows.some(x=>x.code===category&&x.is_active))setCategory(rows[0].code)}}
     if(me.role==='super_admin'){
@@ -97,7 +96,7 @@ export default function Home() {
       const r=await fetch(API+'/api/v1/incidents?limit=100&offset=0',{headers:h});
       if(r.ok){const rows=await r.json();setIncidents(rows);setIncidentsHasMore(rows.length===100)}
     } else {setIncidents([]);setSelected(null)}
-  },[initData,headers,communityId]);
+  },[initData,headers]);
 
   useEffect(()=>{
     const app=window.Telegram?.WebApp;
@@ -292,48 +291,6 @@ export default function Home() {
       // Keep the object URL alive long enough for the browser to start the download.
       window.setTimeout(()=>URL.revokeObjectURL(url),60_000);
     }catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки файла')}
-  }
-
-  async function reviewPrivacyRequest(requestId:string,decision:'approve'|'reject'){
-    const note=(privacyReviewNotes[requestId]||'').trim();
-    if(note.length<10){setError('Комментарий модератора должен содержать минимум 10 символов.');return}
-    setBusy(true);setError('');setNotice('');
-    try{
-      await request('/api/v1/privacy/requests/'+requestId+'/review',{method:'POST',body:JSON.stringify({decision,note})});
-      setNotice(decision==='approve'?'Запрос одобрен. Фактическое удаление выполняется отдельно по утверждённой процедуре.':'Запрос отклонён.');
-      setPrivacyReviewNotes(v=>({...v,[requestId]:''}));await loadData();
-    }catch(e){setError(e instanceof Error?e.message:'Не удалось рассмотреть запрос')}
-    finally{setBusy(false)}
-  }
-  async function exportMyData(){
-    setBusy(true);setError('');setNotice('');
-    try{
-      const data=await request('/api/v1/privacy/export');
-      const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
-      const url=URL.createObjectURL(blob);const a=document.createElement('a');
-      a.href=url;a.download='blacklist-network-data-export.json';a.click();URL.revokeObjectURL(url);
-      setNotice('Экспорт подготовлен и скачан.');
-    }catch(e){setError(e instanceof Error?e.message:'Не удалось подготовить экспорт')}
-    finally{setBusy(false)}
-  }
-  async function requestDeletion(){
-    if(!window.confirm('Отправить запрос на удаление данных? Он будет рассмотрен модератором; отправка не удаляет данные автоматически.'))return;
-    setBusy(true);setError('');setNotice('');
-    try{
-      await request('/api/v1/privacy/requests',{method:'POST',body:JSON.stringify({request_type:'deletion',reason:privacyReason.trim()||null})});
-      setPrivacyReason('');setNotice('Запрос на удаление отправлен на рассмотрение.');await loadData();
-    }catch(e){setError(e instanceof Error?e.message:'Не удалось отправить запрос')}
-    finally{setBusy(false)}
-  }
-
-  async function withdrawPrivacyRequest(requestId:string){
-    if(!window.confirm('Отозвать ожидающий запрос? Данные аккаунта при этом не удаляются.'))return;
-    setBusy(true);setError('');setNotice('');
-    try{
-      await request('/api/v1/privacy/requests/'+requestId,{method:'DELETE'});
-      setNotice('Запрос отозван. Данные аккаунта не удалялись.');await loadData();
-    }catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать запрос')}
-    finally{setBusy(false)}
   }
 
   return <main className="shell">
