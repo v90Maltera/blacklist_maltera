@@ -55,7 +55,7 @@ services:
           name: blacklist-network-bot
           envVarKey: RENDER_EXTERNAL_HOSTNAME
       - key: WEBHOOK_SECRET
-        sync: false
+        generateValue: true
       - key: WEBHOOK_PATH
         value: /telegram/webhook
       - key: WEBHOOK_HOST
