@@ -297,6 +297,7 @@ async def retry_community_delivery(community_id:uuid.UUID,delivery_id:uuid.UUID,
         IncidentStatus.revoked if event.startswith("revoked") else IncidentStatus.approved)
     if incident.status!=expected_status:
         raise HTTPException(409,"Incident status changed; this notification is no longer safe to retry")
+    await enforce_rate_limit(db,actor.telegram_id,"community_delivery_retry",10,3600)
     row.state="queued";row.locked_at=None;row.last_error=None
     await audit(db,actor.telegram_id,"community.delivery_retried","alert_delivery",row.id,
         {"community_id":str(community.id),"incident_reference":incident.public_ref})
