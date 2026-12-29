@@ -109,6 +109,9 @@ class CommunitySettings(BaseModel):
     alerts_enabled: bool | None = None
     observations_enabled: bool | None = None
 
+class CommunityAdminChange(BaseModel):
+    telegram_id: int = Field(gt=0)
+
 class Observation(BaseModel):
     chat_id: int
     title: str = Field(max_length=255)
@@ -209,9 +212,50 @@ async def overview(actor: Actor = Depends(current_actor), db: AsyncSession = Dep
 async def my_communities(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
     rows=(await db.execute(select(Community).join(CommunityAdmin,CommunityAdmin.community_id==Community.id).where(
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True),Community.is_active.is_(True)))).scalars().all()
-    return [{"id":str(x.id),"chat_id":x.telegram_chat_id,"title":x.title,"username":x.username,
-        "network_enabled":x.network_enabled,"alerts_enabled":x.alerts_enabled,
-        "observations_enabled":x.observations_enabled} for x in rows]
+    result=[]
+    for community in rows:
+        admin_ids=(await db.scalars(select(CommunityAdmin.telegram_user_id).where(
+            CommunityAdmin.community_id==community.id,CommunityAdmin.is_active.is_(True)).order_by(CommunityAdmin.telegram_user_id.asc()))).all()
+        result.append({"id":str(community.id),"chat_id":community.telegram_chat_id,"title":community.title,"username":community.username,
+            "network_enabled":community.network_enabled,"alerts_enabled":community.alerts_enabled,
+            "observations_enabled":community.observations_enabled,"admin_ids":admin_ids})
+    return result
+
+@app.post("/api/v1/my-communities/{community_id}/admins", status_code=201)
+async def add_community_admin(community_id:uuid.UUID,payload:CommunityAdminChange,
+    actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)))
+    if not community: raise HTTPException(404,"Community not found")
+    membership=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
+        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
+    if not membership and actor.role!="super_admin": raise HTTPException(403,"Community administrator access required")
+    row=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
+        CommunityAdmin.telegram_user_id==payload.telegram_id))
+    if row and row.is_active: raise HTTPException(409,"This account is already a community administrator")
+    if row: row.is_active=True
+    else: db.add(CommunityAdmin(community_id=community.id,telegram_user_id=payload.telegram_id,is_active=True))
+    await audit(db,actor.telegram_id,"community.admin_added","community",community.id,{"admin_telegram_id":payload.telegram_id})
+    await db.commit()
+    return {"added":True,"telegram_id":payload.telegram_id}
+
+@app.delete("/api/v1/my-communities/{community_id}/admins/{telegram_id}")
+async def remove_community_admin(community_id:uuid.UUID,telegram_id:int,
+    actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)))
+    if not community: raise HTTPException(404,"Community not found")
+    membership=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
+        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
+    if not membership and actor.role!="super_admin": raise HTTPException(403,"Community administrator access required")
+    row=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
+        CommunityAdmin.telegram_user_id==telegram_id,CommunityAdmin.is_active.is_(True)).with_for_update())
+    if not row: raise HTTPException(404,"Active community administrator not found")
+    active_count=await db.scalar(select(func.count()).select_from(CommunityAdmin).where(
+        CommunityAdmin.community_id==community.id,CommunityAdmin.is_active.is_(True))) or 0
+    if active_count<=1: raise HTTPException(409,"A community must retain at least one active administrator")
+    row.is_active=False
+    await audit(db,actor.telegram_id,"community.admin_removed","community",community.id,{"admin_telegram_id":telegram_id})
+    await db.commit()
+    return {"removed":True,"telegram_id":telegram_id}
 
 @app.get("/api/v1/my-communities/overview")
 async def my_communities_overview(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
