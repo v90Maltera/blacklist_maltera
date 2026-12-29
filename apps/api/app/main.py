@@ -22,7 +22,7 @@ from .storage import delete_evidence, get_evidence, put_evidence
 from .review_policy import may_review_incident, may_review_privacy_request
 from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
-    Base, Community, CommunityAdmin, CommunityAccountObservation, AccountAlias, Incident,
+    Base, Community, CommunityAdmin, CommunityAccountObservation, AccountAlias, CategoryDefinition, Incident,
     IncidentCategory, IncidentStatus, EvidenceMetadata, ReviewDecision,
     AlertDelivery, AuditEvent, RateLimitEvent, NetworkRoleAssignment, PrivacyRequest,
 )
@@ -87,7 +87,7 @@ async def delivery_event(db, incident_id, community_id, prefix):
 class Submission(BaseModel):
     telegram_id: int | None = Field(default=None, gt=0)
     target_username: str | None = Field(default=None, min_length=5, max_length=32, pattern=r"^[A-Za-z][A-Za-z0-9_]{4,31}$")
-    category: IncidentCategory
+    category: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_]{1,63}$")
     description: str = Field(min_length=30, max_length=3000)
     acknowledgement: bool
     community_chat_id: int
@@ -144,6 +144,50 @@ async def internal_metrics(x_internal_secret: str | None = Header(default=None),
         "evidence_files": await count(select(func.count()).select_from(EvidenceMetadata)),
         "privacy_requests_pending": await count(select(func.count()).select_from(PrivacyRequest).where(PrivacyRequest.status == "pending")),
     }
+
+class CategoryCreate(BaseModel):
+    code: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_]{1,63}$")
+    label: str = Field(min_length=2, max_length=120)
+    description: str = Field(default="", max_length=1000)
+    requires_evidence: bool = True
+    sort_order: int = Field(default=100, ge=0, le=10000)
+
+class CategoryUpdate(BaseModel):
+    label: str | None = Field(default=None, min_length=2, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
+    requires_evidence: bool | None = None
+    sort_order: int | None = Field(default=None, ge=0, le=10000)
+    is_active: bool | None = None
+
+@app.get("/api/v1/categories")
+async def list_categories(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
+    rows = (await db.scalars(select(CategoryDefinition).order_by(CategoryDefinition.sort_order, CategoryDefinition.label))).all()
+    return [{"code":x.code,"label":x.label,"description":x.description,"is_active":x.is_active,
+        "requires_evidence":x.requires_evidence,"sort_order":x.sort_order} for x in rows if x.is_active or actor.role=="super_admin"]
+
+@app.post("/api/v1/categories", status_code=201)
+async def create_category(payload: CategoryCreate, actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
+    require_superadmin(actor)
+    if await db.get(CategoryDefinition, payload.code):
+        raise HTTPException(409,"Category code already exists")
+    row = CategoryDefinition(code=payload.code,label=payload.label.strip(),description=payload.description.strip(),
+        requires_evidence=payload.requires_evidence,sort_order=payload.sort_order,created_by_telegram_id=actor.telegram_id)
+    db.add(row)
+    await audit(db,actor.telegram_id,"category.created","category",payload.code,{"label":payload.label})
+    await db.commit()
+    return {"code":row.code,"label":row.label,"is_active":row.is_active}
+
+@app.patch("/api/v1/categories/{code}")
+async def update_category(code: str, payload: CategoryUpdate, actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
+    require_superadmin(actor)
+    row = await db.get(CategoryDefinition,code)
+    if not row: raise HTTPException(404,"Category not found")
+    changes = payload.model_dump(exclude_unset=True)
+    for key,value in changes.items():
+        if value is not None: setattr(row,key,value.strip() if isinstance(value,str) else value)
+    await audit(db,actor.telegram_id,"category.updated","category",code,changes)
+    await db.commit()
+    return {"code":row.code,"label":row.label,"is_active":row.is_active}
 
 @app.get("/api/v1/me")
 async def me(actor: Actor = Depends(current_actor)):
@@ -230,6 +274,9 @@ async def revoke_network_role(telegram_id:int,actor:Actor=Depends(current_actor)
 @app.post("/api/v1/submissions",status_code=201)
 async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: AsyncSession=Depends(db_session)):
     if not payload.acknowledgement: raise HTTPException(400,"Accuracy and evidence acknowledgement is required")
+    category_row = await db.get(CategoryDefinition, payload.category)
+    if not category_row or not category_row.is_active:
+        raise HTTPException(422,"Selected category is unavailable")
     if bool(payload.telegram_id) == bool(payload.target_username):
         raise HTTPException(422,"Provide exactly one of Telegram ID or username")
     target_id = payload.telegram_id
@@ -261,7 +308,7 @@ async def my_submissions(limit:int=Query(50,ge=1,le=100),actor:Actor=Depends(cur
     result=[]
     for x in rows:
         evidence_count=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
-        result.append({"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category.value,
+        result.append({"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category,
             "status":x.status.value,"description":x.description,"evidence_count":evidence_count,"created_at":x.created_at})
     return result
 
