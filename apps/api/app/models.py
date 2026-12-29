@@ -111,6 +111,18 @@ class EvidenceMetadata(Base):
     incident: Mapped[Incident] = relationship(back_populates="evidence")
 
 
+class IncidentAssignment(Base):
+    __tablename__ = "incident_assignments"
+    __table_args__ = (Index("ix_incident_assignment_active", "incident_id", "is_active"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    incident_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), index=True)
+    assigned_to_telegram_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    assigned_by_telegram_id: Mapped[int] = mapped_column(BigInteger)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ReviewDecision(Base):
     __tablename__ = "review_decisions"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
