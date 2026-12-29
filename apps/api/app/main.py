@@ -511,7 +511,7 @@ async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: A
         if not community: raise HTTPException(404,"Community is not connected")
         admin=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
             CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
-        if actor.role not in {"network_moderator","senior_moderator","super_admin"} and not admin:
+        if actor.role not in {"network_admin","network_moderator","senior_moderator","super_admin"} and not admin:
             raise HTTPException(403,"Only registered community admins can submit incidents")
     await enforce_rate_limit(db,actor.telegram_id,"incident_submit",3,86400)
     incident=Incident(public_ref="BN-"+secrets.token_hex(5).upper(),telegram_user_id=target_id,
@@ -862,7 +862,7 @@ async def revoke(reference:str,reason:str=Query(...,min_length=10),actor:Actor=D
 async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
     if not x: raise HTTPException(404,"Incident not found")
-    is_network_moderator = actor.role in {"network_moderator","senior_moderator","super_admin"}
+    is_network_moderator = actor.role in {"network_admin","network_moderator","senior_moderator","super_admin"}
     is_submitter = x.submitted_by_telegram_id == actor.telegram_id
     is_reported_user = x.telegram_user_id == actor.telegram_id
     if not is_submitter and not is_reported_user and not is_network_moderator:
