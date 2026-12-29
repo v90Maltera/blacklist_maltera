@@ -35,13 +35,17 @@ async def current_actor(x_telegram_init_data: str | None = Header(default=None))
     else:
         async with SessionLocal() as db:
             assignment = await db.scalar(select(NetworkRoleAssignment).where(NetworkRoleAssignment.telegram_user_id == uid))
-        if assignment and assignment.role in {"network_moderator", "senior_moderator"}:
+        if assignment and assignment.role in {"network_admin", "network_moderator", "senior_moderator"}:
             role = assignment.role
     return Actor(uid, user.get("username"), user.get("first_name"), role)
 
 def require_network_moderator(actor: Actor) -> None:
-    if actor.role not in {"network_moderator", "senior_moderator", "super_admin"}:
+    if actor.role not in {"network_admin", "network_moderator", "senior_moderator", "super_admin"}:
         raise HTTPException(403, "Network moderator role required")
+
+def require_network_admin(actor: Actor) -> None:
+    if actor.role not in {"network_admin", "super_admin"}:
+        raise HTTPException(403, "Network administrator role required")
 
 def require_superadmin(actor: Actor) -> None:
     if actor.role != "super_admin":
