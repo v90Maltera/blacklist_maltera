@@ -203,7 +203,7 @@ async def overview(actor: Actor = Depends(current_actor), db: AsyncSession = Dep
     approved_accounts = await db.scalar(select(func.count(func.distinct(Incident.telegram_user_id))).select_from(Incident).where(Incident.status == IncidentStatus.approved, Incident.telegram_user_id > 0)) or 0
     pending = await db.scalar(select(func.count()).select_from(Incident).where(Incident.status.in_([IncidentStatus.pending,IncidentStatus.under_review]))) or 0
     queued = await db.scalar(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.state == "queued")) or 0
-    return {"mode":"live","connected_communities":communities,"approved_accounts":approved_accounts,"pending_reviews":pending,"queued_alerts":queued}
+    return {"mode":"live","connected_communities":communities,"approved_accounts":approved_accounts,"approved_incidents":approved_accounts,"pending_reviews":pending,"queued_alerts":queued}
 
 @app.get("/api/v1/my-communities")
 async def my_communities(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
