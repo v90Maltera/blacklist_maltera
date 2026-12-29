@@ -1,0 +1,137 @@
+# BLACKLIST NETWORK — Product Roadmap
+
+This roadmap defines the product surfaces for four distinct audiences. It is a planning document, not a claim that every item is already implemented or production-enabled. Features must respect the moderation, privacy, evidence-retention and security rules in the repository.
+
+## Product invariants
+
+- Public lookup returns only active, centrally approved incidents.
+- Pending, under-review, rejected, disputed and revoked incidents never appear in public lookup or public counters.
+- Telegram numeric user ID is the stable account key; usernames are aliases and may change.
+- A successful appeal affects only the specific incident. Other incidents for the same account remain intact.
+- Reporter identity and private evidence are never exposed publicly or to communities.
+- New alerts contain only the minimum approved summary and go only to communities where the account was observed by the bot.
+- No crowd voting, public comments, public accusation wall, automated guilt scoring or public reporter identities.
+- Every privileged action is authorized server-side and recorded in the audit trail.
+
+## 1. Public users
+
+### Account safety lookup
+- Search by Telegram numeric ID or current @username.
+- Show only active approved incidents, with category, concise approved summary, date and incident reference.
+- Show a clear neutral “no confirmed record found” result; never reveal pending or rejected reports.
+- Explain that a Telegram ID identifies an account, not a verified real-world person, and that no match is not a safety guarantee.
+- Rate-limit lookups and protect username resolution from enumeration.
+
+### Submit a report
+- Submit by numeric ID or username, resolving usernames to the stable numeric ID.
+- Guided category selection and structured factual description.
+- Up to six image/PDF attachments OR one video attachment; enforce type and size limits on both client and server.
+- Preview before submission, upload progress, retryable upload failures and clear validation errors.
+- Allow evidence to be added later while the incident is pending/under review.
+- Return a reference number and show status/history in the personal cabinet.
+- Prevent accidental duplicate submissions without blocking genuinely separate incidents.
+
+### Personal cabinet and rights
+- List own reports, statuses, moderator requests and decisions.
+- Add clarifications/evidence where permitted.
+- Submit an appeal against a specific approved incident with supporting evidence.
+- Track appeal status and outcome.
+- Export account-linked data and submit/withdraw privacy requests.
+- Explain retention and correction policies in plain language.
+- Never expose internal reviewer notes, other reporters or private community data.
+
+## 2. Community owners
+
+### Community onboarding and ownership
+- Connect a Telegram group/channel after bot installation and required permissions are verified.
+- Verify ownership/admin rights using Telegram data, not self-declared usernames.
+- Show bot permissions and observation coverage limitations.
+- Support safe ownership transfer and recovery procedures.
+
+### Community control panel
+- View only communities the owner is authorized to manage.
+- Manage local community admins and moderators with least-privilege permissions.
+- Enable/disable network participation, alerts and observations independently.
+- Configure alert categories and delivery preferences.
+- Preview the minimal alert template before enabling notifications.
+- Review alert delivery status and retryable failures without viewing private evidence.
+- View aggregate community analytics: observations, lookups, delivered alerts and coverage start date.
+- Disconnect a community with confirmation, audit record and clear explanation of effects.
+- Maintain an immutable history of ownership and settings changes.
+
+## 3. Network moderators
+
+### Case review workspace
+- Unified queue for pending and under-review incidents.
+- Filters by category, age, status, duplicate target account and assignment.
+- Case detail with report, evidence viewer, file metadata and malware-scan status.
+- Distinguish direct evidence, third-party claims and inference.
+- Request clarification or additional evidence.
+- Approve with a concise public alert summary, reject with a reason, or return for revision.
+- Assign/reassign cases and escalate complex cases.
+- Prevent submitters from reviewing their own incidents and support conflict recusal.
+- Ensure each decision records reviewer, timestamp, reason and previous/new status.
+
+### Appeals and corrections
+- Separate appeal queue for disputed approved incidents.
+- Independent reviewer assignment where practicable.
+- Compare original decision and appeal evidence.
+- Uphold or reject appeal with a reason.
+- If upheld, revoke/redact only the appealed incident, preserve audit history, remove its evidence according to policy and queue correction notices to communities that received the original alert.
+- Track correction delivery and retry failures.
+- Never erase unrelated incidents for the same Telegram account.
+
+### Moderator quality and safety
+- Personal workload and turnaround metrics, visible only to authorized staff.
+- Quality review of overturned decisions and sampled cases.
+- Moderator complaints and escalation to senior moderators.
+- No public popularity scores or incentives based solely on approval volume.
+- Restrict access to sensitive evidence and log evidence access.
+
+## 4. Network administration
+
+### Roles and access
+- Super-admin/owner controls the network.
+- Admin permissions are explicitly granted and scoped.
+- Senior moderators supervise queues, appeals and moderator quality.
+- Moderators receive only case-review permissions.
+- Community owners and local admins cannot grant network-wide roles.
+- All authorization is enforced by the API, never only by hiding frontend controls.
+- Support role expiry, revocation and emergency lockout.
+
+### Network operations
+- Global overview: active communities, approved accounts, pending cases, appeals and alert-delivery health.
+- Manage category definitions and moderation policy versions.
+- Manage network moderators, senior moderators and administrators.
+- Review community onboarding, ownership disputes and abuse reports.
+- Configure notification templates and operational thresholds.
+- Monitor API, bot, database, object storage, malware scanner and backup health.
+- Manage retention jobs, backup verification and recovery drills.
+- Incident response controls: pause new approvals/alerts, preserve audit records and communicate service status.
+- Export audit records for authorized compliance review.
+
+### Audit, privacy and security
+- Append-only audit history for privileged actions and moderation decisions.
+- Record actor, action, object, timestamp, reason and relevant before/after state.
+- Minimize personal data and apply documented retention periods.
+- Private encrypted evidence storage, malware scanning and restricted download authorization.
+- No evidence payloads in application logs or public URLs.
+- Rate limits, abuse detection, session validation and secret rotation procedures.
+- Data export/deletion requests must not be marked completed until the approved operation is actually executed and verified.
+
+## Suggested delivery order
+
+1. **Reliability and submission UX:** fix report validation, upload progress/errors, six-image/PDF-or-one-video rules, retry behavior and server-side enforcement.
+2. **User cabinet:** report history, evidence additions, appeal status and privacy-request status.
+3. **Community owner workspace:** ownership verification, role management, settings and delivery history.
+4. **Moderator workspace:** queue filters, assignments, evidence viewer, requests for clarification and decision history.
+5. **Administration workspace:** scoped role management, audit search, policy/category controls and network health.
+6. **Operational hardening:** durable evidence storage, malware scanner monitoring, backups/restore drills, retention execution, legal/privacy review and end-to-end verification.
+
+## Release discipline
+
+- Implement and commit work on `feature/staging-deploy`.
+- Keep production deployment separate from repository changes.
+- When Vercel deployment limits are exhausted, continue code and documentation work without repeatedly attempting deployments.
+- Before enabling real public submissions, close the external production-readiness gates in `docs/PRODUCTION_READINESS.md`.
+- Do not describe a feature as live until its deployment and behavior have been verified.
