@@ -314,7 +314,7 @@ export default function Home() {
         <div className="community-controls">
           {c.network_enabled?<><label><input type="checkbox" checked={c.observations_enabled} disabled={busy} onChange={e=>updateCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение аккаунтов</label>
           <label><input type="checkbox" checked={c.alerts_enabled} disabled={busy} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Новые предупреждения</label>
-          <button className="small danger-outline" disabled={busy} onClick={()=>disconnectCommunity(c)}>Отключить от сети</button></>:<span className="form-note">Настройки станут доступны после одобрения заявки.</span>}
+          {role==='super_admin'?<button className="small danger-outline" disabled={busy} onClick={()=>disconnectCommunity(c)}>Отключить от сети</button>:null}</>:<span className="form-note">Настройки станут доступны после одобрения заявки.</span>}
         </div>
       </div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
     </section>
