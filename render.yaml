@@ -1,0 +1,66 @@
+services:
+  - type: web
+    name: blacklist-network-api
+    runtime: docker
+    region: frankfurt
+    plan: free
+    rootDir: apps/api
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: sh -c 'alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 10000'
+    healthCheckPath: /health/ready
+    autoDeployTrigger: commit
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: WEB_ORIGIN
+        value: https://blacklistmaltera.vercel.app
+      - key: BOT_INTERNAL_SECRET
+        generateValue: true
+      - key: SUPERADMIN_IDS
+        value: "8719553558"
+      - key: EVIDENCE_STORAGE_BACKEND
+        value: local
+
+  - type: web
+    name: blacklist-network-bot
+    runtime: docker
+    region: frankfurt
+    plan: free
+    rootDir: apps/bot
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: BOT_INTERNAL_SECRET
+        fromService:
+          type: web
+          name: blacklist-network-api
+          envVarKey: BOT_INTERNAL_SECRET
+      - key: API_HOST
+        fromService:
+          type: web
+          name: blacklist-network-api
+          property: hostport
+      - key: BOT_MODE
+        value: webhook
+      - key: WEBHOOK_HOSTNAME
+        fromService:
+          type: web
+          name: blacklist-network-bot
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+      - key: WEBHOOK_SECRET
+        sync: false
+      - key: WEBHOOK_PATH
+        value: /telegram/webhook
+      - key: WEBHOOK_HOST
+        value: 0.0.0.0
+      - key: WEBHOOK_PORT
+        value: "10000"
+      - key: WEBAPP_URL
+        value: https://blacklistmaltera.vercel.app
