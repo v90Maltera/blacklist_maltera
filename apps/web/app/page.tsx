@@ -28,6 +28,8 @@ type ReviewHistory = {moderator_telegram_id:number;previous_status:string;new_st
 type DeliveryHistory = {id:string;community_title:string;community_username?:string|null;event_type:string;state:string;attempts:number;last_error?:string|null;telegram_message_id?:number|null;created_at:string;delivered_at?:string|null};
 type Detail = Incident & {evidence:Evidence[];review_history:ReviewHistory[];delivery_history:DeliveryHistory[];delivery_history_total:number};
 type Stats = {connected_communities:number;approved_accounts:number;pending_reviews:number;queued_alerts:number};
+type PrivacyRequestRow = {id:string;type:string;status:string;reason?:string|null;review_note?:string|null;created_at:string;reviewed_at?:string|null};
+type ModeratorOverview = {pending:number;under_review:number;disputed:number;my_decisions:number;my_approvals:number;my_rejections:number;privacy_requests_pending:number};
 
 export default function Home() {
   const [initData,setInitData]=useState('');
@@ -36,6 +38,10 @@ export default function Home() {
   const [communities,setCommunities]=useState<Community[]>([]);
   const [communityMetrics,setCommunityMetrics]=useState<Record<string,CommunityMetric>>({});
   const [communityAdminInputs,setCommunityAdminInputs]=useState<Record<string,string>>({});
+  const [privacyRequests,setPrivacyRequests]=useState<PrivacyRequestRow[]>([]);
+  const [privacyReason,setPrivacyReason]=useState('');
+  const [pendingPrivacyRequests,setPendingPrivacyRequests]=useState<any[]>([]);
+  const [moderatorOverview,setModeratorOverview]=useState<ModeratorOverview|null>(null);
   const [mine,setMine]=useState<Incident[]>([]);
   const [incidents,setIncidents]=useState<Incident[]>([]);
   const [incidentsHasMore,setIncidentsHasMore]=useState(false);
@@ -77,16 +83,17 @@ export default function Home() {
     if(!initData)return;
     if(!API_CONFIGURED){setError('API сервиса ещё не подключён. Панель будет доступна после настройки серверной части.');return;}
     const h=headers();
-    const [meRes,statsRes,communityRes,mineRes,categoryRes,communityOverviewRes]=await Promise.all([
+    const [meRes,statsRes,communityRes,mineRes,categoryRes,communityOverviewRes,privacyRes]=await Promise.all([
       fetch(API+'/api/v1/me',{headers:h}),fetch(API+'/api/v1/overview',{headers:h}),
       fetch(API+'/api/v1/my-communities',{headers:h}),fetch(API+'/api/v1/my-submissions',{headers:h}),fetch(API+'/api/v1/categories',{headers:h}),
-      fetch(API+'/api/v1/my-communities/overview',{headers:h})
+      fetch(API+'/api/v1/my-communities/overview',{headers:h}),fetch(API+'/api/v1/privacy/requests',{headers:h})
     ]);
     if(!meRes.ok||!statsRes.ok)throw new Error('Не удалось подключиться к API');
     const me=await meRes.json();setRole(me.role);setStats(await statsRes.json());
     if(communityRes.ok)setCommunities(await communityRes.json());
     if(communityOverviewRes.ok){const rows:CommunityMetric[]=await communityOverviewRes.json();setCommunityMetrics(Object.fromEntries(rows.map(row=>[row.id,row])))}else setCommunityMetrics({});
     if(mineRes.ok)setMine(await mineRes.json());
+    if(privacyRes.ok)setPrivacyRequests(await privacyRes.json());
     if(categoryRes.ok){const rows:Category[]=await categoryRes.json();if(rows.length){setCategories(rows);if(!rows.some(x=>x.code===category&&x.is_active))setCategory(rows[0].code)}}
     if(me.role==='super_admin'){
       const [rolesRes,auditRes,communityQueueRes]=await Promise.all([
@@ -98,9 +105,15 @@ export default function Home() {
       if(communityQueueRes.ok)setPendingCommunities(await communityQueueRes.json());
     } else {setRoleAssignments([]);setAuditRows([]);setPendingCommunities([])}
     if(MOD_ROLES.includes(me.role)){
-      const r=await fetch(API+'/api/v1/incidents?limit=100&offset=0',{headers:h});
+      const [r,privacyQueueRes,moderatorOverviewRes]=await Promise.all([
+        fetch(API+'/api/v1/incidents?limit=100&offset=0',{headers:h}),
+        fetch(API+'/api/v1/privacy/requests/pending',{headers:h}),
+        fetch(API+'/api/v1/moderation/overview',{headers:h})
+      ]);
       if(r.ok){const rows=await r.json();setIncidents(rows);setIncidentsHasMore(rows.length===100)}
-    } else {setIncidents([]);setSelected(null)}
+      if(privacyQueueRes.ok)setPendingPrivacyRequests(await privacyQueueRes.json());else setPendingPrivacyRequests([]);
+      if(moderatorOverviewRes.ok)setModeratorOverview(await moderatorOverviewRes.json());else setModeratorOverview(null);
+    } else {setIncidents([]);setSelected(null);setPendingPrivacyRequests([]);setModeratorOverview(null)}
   },[initData,headers]);
 
   useEffect(()=>{
@@ -136,6 +149,38 @@ export default function Home() {
     return statusMatch&&searchMatch;
   }).sort((a,b)=>statusPriority(a.status)-statusPriority(b.status)||
     new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
+
+  async function createPrivacyRequest(e:FormEvent){
+    e.preventDefault();setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/privacy/requests',{method:'POST',body:JSON.stringify({request_type:'deletion',reason:privacyReason.trim()||null})});
+      setPrivacyReason('');setNotice('Запрос на удаление данных отправлен на проверку. Данные пока не удалены.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось отправить запрос')}
+    finally{setBusy(false)}
+  }
+  async function withdrawPrivacyRequest(row:PrivacyRequestRow){
+    if(!window.confirm('Отозвать запрос на удаление данных?'))return;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/privacy/requests/'+row.id,{method:'DELETE'});setNotice('Запрос отозван. Данные не удалялись.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать запрос')}
+    finally{setBusy(false)}
+  }
+  async function exportPrivacyData(){
+    setBusy(true);setError('');setNotice('');
+    try{const data=await request('/api/v1/privacy/export');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='blacklist-network-data-export.json';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+      setNotice('Экспорт личных данных подготовлен.')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось подготовить экспорт')}
+    finally{setBusy(false)}
+  }
+  async function reviewPrivacyRequest(row:any,decision:'approve'|'reject'){
+    const note=window.prompt(decision==='approve'?'Комментарий к одобрению запроса (не означает автоматическое удаление данных).':'Причина отклонения запроса.','');
+    if(note===null||note.trim().length<10){if(note!==null)setError('Комментарий должен содержать не менее 10 символов.');return}
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/privacy/requests/'+row.id+'/review',{method:'POST',body:JSON.stringify({decision,note:note.trim()})});
+      setNotice(decision==='approve'?'Запрос одобрен к отдельной проверенной процедуре исполнения.':'Запрос отклонён.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось рассмотреть запрос')}
+    finally{setBusy(false)}
+  }
 
   async function createCategory(e:FormEvent){
     e.preventDefault();setBusy(true);setError('');setNotice('');
@@ -371,6 +416,16 @@ export default function Home() {
       {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{categoryLabel(x.category)} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{statusLabel(x.status)}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{(x.evidence_count||0)<6&&(['pending','under_review'].includes(x.status)||(MOD_ROLES.includes(role)&&x.status==='disputed'))&&<label className="attach-more">Добавить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf,video/mp4,video/webm" onChange={e=>{const file=e.target.files?.[0];if(file)uploadEvidence(x.reference,file);e.currentTarget.value=''}}/></label>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
     </section>
 
+    <section className="panel privacy-center">
+      <div className="panel-title"><div><h2><LockKeyhole/> Данные и приватность</h2><p>Экспортируй связанные с аккаунтом данные или отправь запрос на их удаление.</p></div><button className="secondary" disabled={busy} onClick={exportPrivacyData}>Экспортировать мои данные</button></div>
+      <form className="privacy-request-form" onSubmit={createPrivacyRequest}>
+        <label>Причина запроса (необязательно)<textarea value={privacyReason} onChange={e=>setPrivacyReason(e.target.value)} maxLength={1500} placeholder="Можешь описать, какие обстоятельства важно учесть."/></label>
+        <button className="secondary" type="submit" disabled={busy}>Запросить удаление данных</button>
+      </form>
+      <p className="form-note">Запрос рассматривается модератором. Одобрение само по себе не удаляет данные: исполнение проводится отдельно после проверки правовых оснований и связанных обязательств.</p>
+      {privacyRequests.length?privacyRequests.map(row=><div className="privacy-request-row" key={row.id}><div><b>{row.type==='deletion'?'Удаление данных':'Запрос'}</b><small>{new Date(row.created_at).toLocaleString('ru-RU')}</small>{row.review_note?<p>{row.review_note}</p>:null}</div><span className={'status status-'+(row.status==='approved'?'approved':row.status==='rejected'?'rejected':'pending')}>{({pending:'На рассмотрении',approved:'Одобрен',rejected:'Отклонён',withdrawn:'Отозван'} as Record<string,string>)[row.status]||row.status}</span>{row.status==='pending'?<button className="small danger-outline" disabled={busy} onClick={()=>withdrawPrivacyRequest(row)}>Отозвать</button>:null}</div>):<p className="empty">Запросов на обработку данных пока нет.</p>}
+    </section>
+
     <section className="panel appeal-center">
       <div className="panel-title"><div><h2><Gavel/> Подать апелляцию</h2><p>Найди запись по своему Telegram ID или username и выбери конкретную жалобу, которую оспариваешь.</p></div></div>
       <div className="lookup"><input placeholder="Твой Telegram ID или @username" value={appealIdentifier} onChange={e=>setAppealIdentifier(e.target.value.trim())}/><button disabled={appealLookupBusy||!appealIdentifier.trim()} onClick={findAppealRecords}><Search size={16}/>{appealLookupBusy?'Поиск…':'Найти мои жалобы'}</button></div>
@@ -392,6 +447,9 @@ export default function Home() {
     </section>}
     {role==='super_admin'&&<section className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
       {pendingCommunities.length?pendingCommunities.map(c=><div className="community-approval" key={c.id}><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id}</small><small>Администраторы: {(c.admin_ids||[]).join(', ')||'ожидается синхронизация'}</small></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>approveCommunity(c,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>approveCommunity(c,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых заявок на подключение нет.</p>}
+    </section>}
+    {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><LockKeyhole/> Запросы приватности</h2><p>Одобрение фиксирует решение, но не запускает автоматическое удаление данных.</p></div><span className="count">{pendingPrivacyRequests.length}</span></div>
+      {pendingPrivacyRequests.length?pendingPrivacyRequests.map(row=><div className="privacy-request-row" key={row.id}><div><b>Telegram ID {row.telegram_id} · {row.type==='deletion'?'Удаление данных':row.type}</b><small>{new Date(row.created_at).toLocaleString('ru-RU')}</small><p>{row.reason||'Причина не указана.'}</p></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>reviewPrivacyRequest(row,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>reviewPrivacyRequest(row,'reject')}>Отклонить</button></div></div>):<p className="empty">Нет ожидающих запросов.</p>}
     </section>}
     {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Две независимые очереди: первичные жалобы и апелляции.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
       <div className="moderation-tabs"><button className={moderationTab==='complaints'?'active':''} onClick={()=>{setModerationTab('complaints');setSelected(null);setIncidentStatusFilter('actionable')}}>Жалобы <span>{incidents.filter(x=>x.status!=='disputed'&&['pending','under_review'].includes(x.status)).length}</span></button><button className={moderationTab==='appeals'?'active':''} onClick={()=>{setModerationTab('appeals');setSelected(null);setIncidentStatusFilter('disputed')}}>Апелляции <span>{incidents.filter(x=>x.status==='disputed').length}</span></button></div>
