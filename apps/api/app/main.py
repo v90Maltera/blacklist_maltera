@@ -389,7 +389,9 @@ async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor)
         raise HTTPException(403,"Submitters cannot review their own incidents")
     if new==IncidentStatus.approved:
         n=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
-        if n<1: raise HTTPException(409,"Evidence is required before approval")
+        category_config=await db.get(CategoryDefinition,x.category)
+        if category_config and category_config.requires_evidence and n<1:
+            raise HTTPException(409,"Evidence is required for this category before approval")
         if not payload.public_summary: raise HTTPException(422,"Neutral public summary is required")
         x.public_summary=payload.public_summary.strip()
     old=x.status; x.status=new
