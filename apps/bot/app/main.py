@@ -38,6 +38,20 @@ async def main() -> None:
                 raise RuntimeError(f"API {response.status}: {body[:300]}")
             return await response.json()
 
+    bot_identity = await bot.get_me()
+    try:
+        api_identity = await api("GET", "/internal/bot-identity")
+    except RuntimeError as exc:
+        if "API 404:" in str(exc):
+            log.warning("API bot-identity check is not deployed yet; identity will be checked after the API update")
+        else:
+            raise
+    else:
+        api_bot_id = api_identity.get("telegram_bot_id")
+        if api_bot_id != bot_identity.id:
+            raise RuntimeError("BOT_TOKEN mismatch: Telegram bot identities differ between API and bot services")
+        log.info("API and bot credentials match (Telegram bot ID %s)", bot_identity.id)
+
     async def register_chat(chat):
         if chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
             return
