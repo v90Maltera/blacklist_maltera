@@ -16,9 +16,15 @@ def upgrade():
     )
 
 def downgrade():
-    op.execute(
-        "DELETE FROM incidents WHERE submitted_from_community_id IS NULL"
-    )
+    connection = op.get_bind()
+    unassigned = connection.execute(
+        sa.text("SELECT count(*) FROM incidents WHERE submitted_from_community_id IS NULL")
+    ).scalar_one()
+    if unassigned:
+        raise RuntimeError(
+            "Cannot downgrade: incidents without a community source exist; "
+            "preserve these records and keep this migration applied."
+        )
     op.alter_column(
         "incidents",
         "submitted_from_community_id",
