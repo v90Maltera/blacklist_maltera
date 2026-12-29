@@ -14,7 +14,9 @@ from aiogram.types import Message, ChatMemberUpdated, InlineKeyboardMarkup, Inli
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("blacklist-bot")
-API_URL = os.getenv("API_URL", "http://api:8000").rstrip("/")
+API_URL = (os.getenv("API_URL") or os.getenv("API_HOST") or "http://api:8000").rstrip("/")
+if "://" not in API_URL:
+    API_URL = "http://" + API_URL
 INTERNAL_SECRET = os.getenv("BOT_INTERNAL_SECRET", "")
 
 
@@ -155,6 +157,9 @@ async def main() -> None:
     try:
         if mode == "webhook":
             base_url = os.getenv("WEBHOOK_BASE_URL", "").rstrip("/")
+            if not base_url:
+                hostname = os.getenv("WEBHOOK_HOSTNAME", "").strip()
+                base_url = ("https://" + hostname).rstrip("/") if hostname else ""
             webhook_path = os.getenv("WEBHOOK_PATH", "/telegram/webhook")
             webhook_secret = os.getenv("WEBHOOK_SECRET", "")
             host = os.getenv("WEBHOOK_HOST", "0.0.0.0")
@@ -170,6 +175,9 @@ async def main() -> None:
                 drop_pending_updates=False,
             )
             app = web.Application(client_max_size=2 * 1024 * 1024)
+            async def healthz(_request):
+                return web.json_response({"status": "ok", "service": "blacklist-telegram-bot"})
+            app.router.add_get("/healthz", healthz)
             handler = SimpleRequestHandler(dispatcher=dp, bot=bot, secret_token=webhook_secret)
             handler.register(app, path=webhook_path)
             setup_application(app, dp, bot=bot)
