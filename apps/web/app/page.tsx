@@ -20,6 +20,7 @@ const DEFAULT_CATEGORIES = [
 type Category = {code:string;label:string;description:string;is_active:boolean;requires_evidence:boolean;sort_order:number};
 type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean;admin_ids:number[]};
 type CommunityMetric = {id:string;observed_accounts:number;active_admins:number;alerts_delivered:number;alerts_queued:number;alerts_failed:number};
+type NetworkCommunity = Community & {admin_ids:number[];observed_accounts:number;created_at:string};
 type OwnerDelivery = {id:string;community_id:string;community_title:string;incident_reference:string;event_type:string;state:string;attempts:number;last_error?:string|null;created_at:string;delivered_at?:string|null};
 type RoleAssignment = {telegram_id:number;role:string;granted_by:number;created_at:string};
 type AuditRow = {actor:number|null;action:string;object_type:string;object_id:string;created_at:string};
@@ -41,6 +42,7 @@ export default function Home() {
   const [communityMetrics,setCommunityMetrics]=useState<Record<string,CommunityMetric>>({});
   const [communityAdminInputs,setCommunityAdminInputs]=useState<Record<string,string>>({});
   const [communityDeliveries,setCommunityDeliveries]=useState<OwnerDelivery[]>([]);
+  const [networkCommunities,setNetworkCommunities]=useState<NetworkCommunity[]>([]);
   const [accountIncidents,setAccountIncidents]=useState<AccountIncident[]>([]);
   const [privacyRequests,setPrivacyRequests]=useState<PrivacyRequestRow[]>([]);
   const [privacyReason,setPrivacyReason]=useState('');
@@ -102,17 +104,19 @@ export default function Home() {
     if(communityDeliveriesRes.ok)setCommunityDeliveries(await communityDeliveriesRes.json());else setCommunityDeliveries([]);
     if(categoryRes.ok){const rows:Category[]=await categoryRes.json();if(rows.length){setCategories(rows);if(!rows.some(x=>x.code===category&&x.is_active))setCategory(rows[0].code)}}
     if(['super_admin','network_admin'].includes(me.role)){
-      const [auditRes,communityQueueRes]=await Promise.all([
+      const [auditRes,communityQueueRes,networkCommunitiesRes]=await Promise.all([
         fetch(API+'/api/v1/audit?limit=30',{headers:h}),
-        fetch(API+'/api/v1/network/communities/pending',{headers:h})
+        fetch(API+'/api/v1/network/communities/pending',{headers:h}),
+        fetch(API+'/api/v1/network/communities',{headers:h})
       ]);
       if(auditRes.ok)setAuditRows(await auditRes.json());
       if(communityQueueRes.ok)setPendingCommunities(await communityQueueRes.json());
+      if(networkCommunitiesRes.ok)setNetworkCommunities(await networkCommunitiesRes.json());else setNetworkCommunities([]);
       if(me.role==='super_admin'){
         const rolesRes=await fetch(API+'/api/v1/network/roles',{headers:h});
         if(rolesRes.ok)setRoleAssignments(await rolesRes.json());
       } else setRoleAssignments([]);
-    } else {setRoleAssignments([]);setAuditRows([]);setPendingCommunities([])}
+    } else {setRoleAssignments([]);setAuditRows([]);setPendingCommunities([]);setNetworkCommunities([])}
     if(MOD_ROLES.includes(me.role)){
       const [r,privacyQueueRes,moderatorOverviewRes]=await Promise.all([
         fetch(API+'/api/v1/incidents?limit=100&offset=0',{headers:h}),
@@ -244,6 +248,16 @@ export default function Home() {
     catch(e){setError(e instanceof Error?e.message:'Не удалось снять роль')}
     finally{setBusy(false)}
   }
+  async function updateNetworkCommunity(c:NetworkCommunity,key:'network_enabled'|'alerts_enabled'|'observations_enabled',value:boolean){
+    const label=key==='network_enabled'?'участие в сети':key==='alerts_enabled'?'рассылку предупреждений':'наблюдение аккаунтов';
+    if(!window.confirm((value?'Включить ':'Отключить ')+label+' для «'+c.title+'»?'))return;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/network/communities/'+c.id+'/settings',{method:'POST',body:JSON.stringify({[key]:value})});
+      setNotice('Настройки сообщества обновлены.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось изменить настройки сообщества')}
+    finally{setBusy(false)}
+  }
+
   async function retryCommunityDelivery(row:OwnerDelivery){
     if(!window.confirm('Повторно отправить уведомление '+row.incident_reference+' в сообщество «'+row.community_title+'»?'))return;
     setBusy(true);setError('');setNotice('');
@@ -461,6 +475,17 @@ export default function Home() {
       </div>}
     </section>
 
+    {['super_admin','network_admin'].includes(role)&&<section className="panel network-community-panel">
+      <div className="panel-title"><div><h2><Network/> Сообщества сети</h2><p>Централизованное управление участием, наблюдением и предупреждениями.</p></div><span className="count">{networkCommunities.length}</span></div>
+      {networkCommunities.length?networkCommunities.map(c=><div className="network-community-row" key={c.id}>
+        <div className="network-community-head"><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id} · администраторов {c.admin_ids.length} · наблюдалось аккаунтов {c.observed_accounts}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'В СЕТИ':'ОТКЛЮЧЕНО'}</span></div>
+        <div className="network-community-controls">
+          <label><input type="checkbox" checked={c.network_enabled} disabled={busy} onChange={e=>updateNetworkCommunity(c,'network_enabled',e.target.checked)}/> Участие в сети</label>
+          <label><input type="checkbox" checked={c.observations_enabled} disabled={busy||!c.network_enabled} onChange={e=>updateNetworkCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение</label>
+          <label><input type="checkbox" checked={c.alerts_enabled} disabled={busy||!c.network_enabled} onChange={e=>updateNetworkCommunity(c,'alerts_enabled',e.target.checked)}/> Предупреждения</label>
+        </div>
+      </div>):<p className="empty">Подключённых сообществ пока нет.</p>}
+    </section>}
     {['super_admin','network_admin'].includes(role)&&<section className="panel">
       <div className="panel-title"><div><h2><FileText/> Категории инцидентов</h2><p>Сетевые администраторы управляют справочником категорий.</p></div><span className="count">{categories.length}</span></div>
       <form className="form-grid" onSubmit={createCategory}>
