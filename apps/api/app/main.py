@@ -584,7 +584,7 @@ async def next_alert(x_internal_secret:str|None=Header(default=None),db:AsyncSes
     if should_cancel_delivery(item.event_type, community, incident):
         item.state="cancelled"; await db.commit(); return {"item":None}
     return {"item":{"id":str(item.id),"chat_id":community.telegram_chat_id,"event_type":item.event_type,
-        "reference":incident.public_ref,"telegram_id":incident.telegram_user_id,"category":incident.category.value,
+        "reference":incident.public_ref,"telegram_id":item.telegram_user_id_snapshot if item.telegram_user_id_snapshot is not None else incident.telegram_user_id,"category":incident.category.value,
         "summary":incident.public_summary or "Центрально подтверждённый инцидент. Уточняйте контекст у модераторов сети."}}
 
 @app.post("/internal/alerts/{delivery_id}/result")
@@ -595,6 +595,8 @@ async def alert_result(delivery_id:uuid.UUID,success:bool,message_id:int|None=No
     if not x: raise HTTPException(404,"Delivery not found")
     x.attempts+=1; x.locked_at=None
     x.state="delivered" if success else ("failed" if x.attempts>=5 else "queued")
+    if success and x.event_type.startswith("revoked"):
+        x.telegram_user_id_snapshot=None
     x.telegram_message_id=message_id if success else None
     x.last_error=None if success else (error or "Telegram delivery failed")[:1000]
     if success: x.delivered_at=datetime.now(timezone.utc)
