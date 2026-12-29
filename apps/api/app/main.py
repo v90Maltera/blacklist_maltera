@@ -257,6 +257,53 @@ async def remove_community_admin(community_id:uuid.UUID,telegram_id:int,
     await db.commit()
     return {"removed":True,"telegram_id":telegram_id}
 
+@app.get("/api/v1/my-communities/deliveries")
+async def my_community_deliveries(limit:int=Query(100,ge=1,le=250),
+    actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    community_ids=(await db.scalars(select(CommunityAdmin.community_id).join(
+        Community,Community.id==CommunityAdmin.community_id).where(
+        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True),
+        Community.is_active.is_(True)))).all()
+    if not community_ids:return []
+    rows=(await db.execute(select(AlertDelivery,Community,Incident).join(
+        Community,Community.id==AlertDelivery.community_id).join(
+        Incident,Incident.id==AlertDelivery.incident_id).where(
+        AlertDelivery.community_id.in_(community_ids)).order_by(
+        AlertDelivery.created_at.desc()).limit(limit))).all()
+    return [{"id":str(delivery.id),"community_id":str(community.id),"community_title":community.title,
+        "incident_reference":incident.public_ref,"event_type":delivery.event_type,"state":delivery.state,
+        "attempts":delivery.attempts,"last_error":delivery.last_error,"created_at":delivery.created_at,
+        "delivered_at":delivery.delivered_at} for delivery,community,incident in rows]
+
+
+@app.post("/api/v1/my-communities/{community_id}/deliveries/{delivery_id}/retry")
+async def retry_community_delivery(community_id:uuid.UUID,delivery_id:uuid.UUID,
+    actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)))
+    if not community:raise HTTPException(404,"Community not found")
+    membership=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
+        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
+    if not membership and actor.role!="super_admin":raise HTTPException(403,"Community administrator access required")
+    if not community.network_enabled or not community.alerts_enabled:
+        raise HTTPException(409,"Community network participation and alerts must be enabled before retry")
+    row=await db.scalar(select(AlertDelivery).where(AlertDelivery.id==delivery_id,
+        AlertDelivery.community_id==community.id).with_for_update())
+    if not row:raise HTTPException(404,"Delivery record not found")
+    if row.state!="failed":raise HTTPException(409,"Only failed deliveries can be retried")
+    incident=await db.get(Incident,row.incident_id)
+    if not incident:raise HTTPException(404,"Incident not found")
+    event=row.event_type
+    expected_status=IncidentStatus.disputed if event.startswith("disputed") else (
+        IncidentStatus.revoked if event.startswith("revoked") else IncidentStatus.approved)
+    if incident.status!=expected_status:
+        raise HTTPException(409,"Incident status changed; this notification is no longer safe to retry")
+    row.state="queued";row.locked_at=None;row.last_error=None
+    await audit(db,actor.telegram_id,"community.delivery_retried","alert_delivery",row.id,
+        {"community_id":str(community.id),"incident_reference":incident.public_ref})
+    await db.commit()
+    return {"queued":True,"delivery_id":str(row.id)}
+
+
 @app.get("/api/v1/my-communities/overview")
 async def my_communities_overview(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
     """Return aggregate-only analytics for communities the actor administers."""
