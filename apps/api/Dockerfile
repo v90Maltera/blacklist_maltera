@@ -7,6 +7,7 @@ COPY app ./app
 COPY scripts ./scripts
 COPY alembic ./alembic
 COPY alembic.ini ./alembic.ini
-RUN mkdir -p /app/private-evidence && chmod 700 /app/private-evidence
-EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+COPY entrypoint.sh ./entrypoint.sh
+RUN chmod 755 ./entrypoint.sh && mkdir -p /app/private-evidence && chmod 700 /app/private-evidence
+EXPOSE 10000
+ENTRYPOINT ["./entrypoint.sh"]
