@@ -455,10 +455,17 @@ async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor)
 async def appeal(reference:str,payload:Appeal,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
     if not x: raise HTTPException(404,"Incident not found")
-    if actor.telegram_id not in {x.telegram_user_id, x.submitted_by_telegram_id} and actor.role not in {"network_moderator","senior_moderator","super_admin"}:
-        raise HTTPException(403,"Only the reported account, submitter or network moderators can appeal this record")
-    if x.status not in {IncidentStatus.approved,IncidentStatus.pending,IncidentStatus.under_review,IncidentStatus.rejected}:
-        raise HTTPException(409,"Incident cannot be appealed in this state")
+    if actor.telegram_id != x.telegram_user_id and actor.role not in {"network_moderator","senior_moderator","super_admin"}:
+        raise HTTPException(403,"Only the reported account or network moderators can appeal this record")
+    if x.status != IncidentStatus.approved:
+        raise HTTPException(409,"Only confirmed incidents can be appealed")
+    if actor.telegram_id == x.telegram_user_id:
+        proof_count = await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(
+            EvidenceMetadata.incident_id == x.id,
+            EvidenceMetadata.uploaded_by_telegram_id == actor.telegram_id
+        )) or 0
+        if proof_count < 1:
+            raise HTTPException(409,"Attach evidence before submitting an appeal")
     await enforce_rate_limit(db,actor.telegram_id,"incident_appeal",2,86400)
     old=x.status; x.status=IncidentStatus.disputed
     db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,previous_status=old,
@@ -558,7 +565,9 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
     if not is_submitter and not is_reported_user and not is_network_moderator:
         raise HTTPException(403,"Not allowed to attach evidence")
     allowed_statuses = {IncidentStatus.pending, IncidentStatus.under_review}
-    if is_network_moderator or is_reported_user:
+    if is_reported_user:
+        allowed_statuses.add(IncidentStatus.approved)
+    if is_network_moderator:
         allowed_statuses.add(IncidentStatus.disputed)
     if x.status not in allowed_statuses:
         raise HTTPException(409,"Evidence can only be attached while an incident is pending, under review or disputed")
