@@ -425,6 +425,25 @@ async def my_submissions(limit:int=Query(50,ge=1,le=100),actor:Actor=Depends(cur
             "status":x.status.value,"description":x.description,"evidence_count":evidence_count,"created_at":x.created_at})
     return result
 
+@app.get("/api/v1/moderation/overview")
+async def moderation_overview(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_moderator(actor)
+    pending=await db.scalar(select(func.count()).select_from(Incident).where(Incident.status==IncidentStatus.pending)) or 0
+    under_review=await db.scalar(select(func.count()).select_from(Incident).where(Incident.status==IncidentStatus.under_review)) or 0
+    disputed=await db.scalar(select(func.count()).select_from(Incident).where(Incident.status==IncidentStatus.disputed)) or 0
+    my_decisions=await db.scalar(select(func.count()).select_from(ReviewDecision).where(
+        ReviewDecision.moderator_telegram_id==actor.telegram_id)) or 0
+    my_approvals=await db.scalar(select(func.count()).select_from(ReviewDecision).where(
+        ReviewDecision.moderator_telegram_id==actor.telegram_id,ReviewDecision.new_status==IncidentStatus.approved)) or 0
+    my_rejections=await db.scalar(select(func.count()).select_from(ReviewDecision).where(
+        ReviewDecision.moderator_telegram_id==actor.telegram_id,ReviewDecision.new_status==IncidentStatus.rejected)) or 0
+    privacy_pending=await db.scalar(select(func.count()).select_from(PrivacyRequest).where(
+        PrivacyRequest.status=="pending")) or 0
+    return {"pending":pending,"under_review":under_review,"disputed":disputed,
+        "my_decisions":my_decisions,"my_approvals":my_approvals,"my_rejections":my_rejections,
+        "privacy_requests_pending":privacy_pending}
+
+
 @app.get("/api/v1/incidents")
 async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=1,le=100),
                          offset:int=Query(0,ge=0,le=100000),
