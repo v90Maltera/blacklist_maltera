@@ -178,6 +178,7 @@ async def main() -> None:
             app = web.Application(client_max_size=2 * 1024 * 1024)
             async def healthz(_request):
                 return web.json_response({"status": "ok", "service": "blacklist-telegram-bot"})
+            app.router.add_get("/", healthz)
             app.router.add_get("/healthz", healthz)
             handler = SimpleRequestHandler(dispatcher=dp, bot=bot, secret_token=webhook_secret)
             handler.register(app, path=webhook_path)
