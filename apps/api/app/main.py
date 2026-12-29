@@ -399,6 +399,13 @@ async def update_network_community(community_id:uuid.UUID,payload:CommunitySetti
     community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)).with_for_update())
     if not community:raise HTTPException(404,"Community not found")
     changes=payload.model_dump(exclude_unset=True)
+    if "alert_categories" in changes:
+        codes=changes["alert_categories"]
+        if len(codes)!=len(set(codes)):
+            raise HTTPException(422,"Alert categories must be unique")
+        active_codes=set((await db.scalars(select(CategoryDefinition.code).where(CategoryDefinition.is_active.is_(True)))).all())
+        if not set(codes).issubset(active_codes):
+            raise HTTPException(422,"One or more alert categories are unavailable")
     if not changes or any(value is None for value in changes.values()):
         raise HTTPException(422,"At least one non-null community setting is required")
     before={key:getattr(community,key) for key in changes}
@@ -408,7 +415,7 @@ async def update_network_community(community_id:uuid.UUID,payload:CommunitySetti
     await db.commit()
     return {"updated":True,"community_id":str(community.id),"settings":{
         "network_enabled":community.network_enabled,"alerts_enabled":community.alerts_enabled,
-        "observations_enabled":community.observations_enabled}}
+        "observations_enabled":community.observations_enabled,"alert_categories":community.alert_categories or []}}
 
 
 @app.get("/api/v1/network/communities/pending")
