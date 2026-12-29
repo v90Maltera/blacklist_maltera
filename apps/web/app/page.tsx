@@ -64,10 +64,9 @@ export default function Home() {
   const [auditRows,setAuditRows]=useState<AuditRow[]>([]);
   const [roleTelegramId,setRoleTelegramId]=useState('');
   const [roleValue,setRoleValue]=useState('network_moderator');
-  const [privacyRequests,setPrivacyRequests]=useState<any[]>([]);
-  const [privacyPending,setPrivacyPending]=useState<any[]>([]);
-  const [privacyReviewNotes,setPrivacyReviewNotes]=useState<Record<string,string>>({});
-  const [privacyReason,setPrivacyReason]=useState('');
+  const [appealIdentifier,setAppealIdentifier]=useState('');
+  const [appealLookupResult,setAppealLookupResult]=useState<any>(null);
+  const [appealLookupBusy,setAppealLookupBusy]=useState(false);
   const [pendingCommunities,setPendingCommunities]=useState<any[]>([]);
   const [moderationTab,setModerationTab]=useState<'complaints'|'appeals'>('complaints');
 
@@ -85,8 +84,6 @@ export default function Home() {
     if(communityRes.ok){const c=await communityRes.json();setCommunities(c);if(c.length&&!communityId){const active=c.find((x:Community)=>x.network_enabled);if(active)setCommunityId(String(active.chat_id))}}
     if(mineRes.ok)setMine(await mineRes.json());
     if(categoryRes.ok){const rows:Category[]=await categoryRes.json();if(rows.length){setCategories(rows);if(!rows.some(x=>x.code===category&&x.is_active))setCategory(rows[0].code)}}
-    const privacyRes=await fetch(API+'/api/v1/privacy/requests',{headers:h});
-    if(privacyRes.ok)setPrivacyRequests(await privacyRes.json());
     if(me.role==='super_admin'){
       const [rolesRes,auditRes,communityQueueRes]=await Promise.all([
         fetch(API+'/api/v1/network/roles',{headers:h}),fetch(API+'/api/v1/audit?limit=30',{headers:h}),
@@ -97,11 +94,9 @@ export default function Home() {
       if(communityQueueRes.ok)setPendingCommunities(await communityQueueRes.json());
     } else {setRoleAssignments([]);setAuditRows([]);setPendingCommunities([])}
     if(MOD_ROLES.includes(me.role)){
-      const privacyQueue=await fetch(API+'/api/v1/privacy/requests/pending',{headers:h});
-      if(privacyQueue.ok)setPrivacyPending(await privacyQueue.json());
       const r=await fetch(API+'/api/v1/incidents?limit=100&offset=0',{headers:h});
       if(r.ok){const rows=await r.json();setIncidents(rows);setIncidentsHasMore(rows.length===100)}
-    } else {setIncidents([]);setSelected(null);setPrivacyPending([])}
+    } else {setIncidents([]);setSelected(null)}
   },[initData,headers,communityId]);
 
   useEffect(()=>{
@@ -214,7 +209,7 @@ export default function Home() {
     e.preventDefault();setBusy(true);setError('');setNotice('');
     try{
       const created=await request('/api/v1/submissions',{method:'POST',body:JSON.stringify({
-        telegram_id:/^\d+$/.test(targetId)?Number(targetId):null,target_username:/^\d+$/.test(targetId)?null:targetId.replace(/^@/,''),category,description,acknowledgement:true,community_chat_id:Number(communityId)
+        telegram_id:/^\d+$/.test(targetId)?Number(targetId):null,target_username:/^\d+$/.test(targetId)?null:targetId.replace(/^@/,''),category,description,acknowledgement:true
       })});
       let evidenceMessage='';
       if(evidence){
@@ -262,6 +257,16 @@ export default function Home() {
     catch(e){setError(e instanceof Error?e.message:'Не удалось рассмотреть оспаривание')}
     finally{setBusy(false)}
   }
+  async function findAppealRecords(){
+    setAppealLookupBusy(true);setError('');setNotice('');setAppealLookupResult(null);
+    try{const value=appealIdentifier.trim();if(!/^(?:\\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(value))throw new Error('Укажи корректный Telegram ID или @username.');
+      const data=await request('/api/v1/lookup?identifier='+encodeURIComponent(value.replace(/^@/,'')));
+      setAppealLookupResult(data);
+      if(!data.matches?.length)setNotice('По этому аккаунту нет записей, доступных для апелляции.');
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось найти жалобы')}
+    finally{setAppealLookupBusy(false)}
+  }
+
   async function appeal(reference:string){
     const reason=appealReasons[reference]||'';const proof=appealEvidence[reference];setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/incidents/'+reference+'/appeal',{method:'POST',body:JSON.stringify({reason})});
@@ -335,11 +340,9 @@ export default function Home() {
     <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>CRYPT NETWORK · SECURITY DIVISION</small></div></div><span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
     <section className="hero"><div className="eyebrow">CRYPT OF MALTERA · SECURITY DIVISION</div><h1>Тьма скрывает многое.<br/>Мы проверяем факты.</h1><p>Единая система проверки аккаунтов и предупреждений для Telegram-сообществ.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
     {error&&<div className="error">{error}</div>}{notice&&<div className="notice">{notice}</div>}
-    <section className="stats">
+    <section className="stats stats-compact">
       <article><Users/><small>Сообщества</small><b>{stats?.connected_communities??'—'}</b></article>
-      <article><ShieldCheck/><small>Одобрено</small><b>{stats?.approved_incidents??'—'}</b></article>
-      <article><AlertTriangle/><small>На проверке</small><b>{stats?.pending_reviews??'—'}</b></article>
-      <article><Activity/><small>В очереди</small><b>{stats?.queued_alerts??'—'}</b></article>
+      <article><ShieldCheck/><small>Скамеров в базе</small><b>{stats?.approved_incidents??'—'}</b></article>
     </section>
 
     <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка аккаунта</h2><p>Поиск среди одобренных и оспариваемых записей сети.</p></div></div>
@@ -361,28 +364,22 @@ export default function Home() {
 
     <section className="panel"><div className="panel-title"><div><h2><FileText/> Мои заявки</h2><p>История обращений и возможность оспорить запись.</p></div><button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть':'Новая заявка'}</button></div>
       {showSubmit&&<form className="form-grid" onSubmit={submitIncident}>
-        <label>Сообщество<select value={communityId} onChange={e=>setCommunityId(e.target.value)} required><option value="">Выберите группу</option>{communities.filter(c=>c.network_enabled).map(c=><option key={c.id} value={c.chat_id}>{c.title}</option>)}</select></label>
         <label>Telegram ID или @username<input value={targetId} onChange={e=>setTargetId(e.target.value.trim().replace(/^@/,'@'))} minLength={4} maxLength={64} required placeholder="123456789 или @username"/></label>
         <label>Категория<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.filter(x=>x.is_active).map(x=><option key={x.code} value={x.code}>{x.label}</option>)}</select></label>
         <label className="wide">Описание инцидента<textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={30} maxLength={3000} required placeholder="Опишите проверяемые факты, контекст и обстоятельства (от 30 символов)."/></label>
         <label className="wide upload"> <Paperclip size={16}/> Доказательство (JPEG, PNG или PDF, до 12 МБ)<input type="file" accept="image/jpeg,image/png,image/pdf,application/pdf" onChange={e=>setEvidence(e.target.files?.[0]||null)}/></label>
         <p className="form-note wide">{selectedCategory?.requires_evidence?'Для этой категории необходимо приложить доказательство. ':''}Заявка не создаёт публичного обвинения. До решения сетевого модератора уведомления в группы не отправляются. Telegram ID идентифицирует аккаунт, а не личность человека.</p>
-        <button className="wide submit" disabled={busy||!communities.length||!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(targetId.trim())||description.trim().length<30||(selectedCategory?.requires_evidence&&!evidence)}>{busy?'Отправка…':'Отправить на проверку'}</button>
+        <button className="wide submit" disabled={busy||!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(targetId.trim())||description.trim().length<30||(selectedCategory?.requires_evidence&&!evidence)}>{busy?'Отправка…':'Отправить на проверку'}</button>
       </form>}
-      {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{categoryLabel(x.category)} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{statusLabel(x.status)}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{(x.evidence_count||0)<5&&(['pending','under_review'].includes(x.status)||(MOD_ROLES.includes(role)&&x.status==='disputed'))&&<label className="attach-more">Добавить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>{const file=e.target.files?.[0];if(file)uploadEvidence(x.reference,file);e.currentTarget.value=''}}/></label>}{['approved','pending','under_review','rejected'].includes(x.status)&&<input aria-label="Причина оспаривания" placeholder="Причина оспаривания (от 20 символов)" value={appealReasons[x.reference]||''} onChange={e=>setAppealReasons(v=>({...v,[x.reference]:e.target.value}))} />}{['approved','pending','under_review','rejected'].includes(x.status)&&<label className="attach-more">Доказательство апелляции<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>setAppealEvidence(v=>({...v,[x.reference]:e.target.files?.[0]||null}))}/></label>}{['approved','pending','under_review','rejected'].includes(x.status)&&<button className="small secondary" disabled={busy||(appealReasons[x.reference]||'').trim().length<20} onClick={()=>appeal(x.reference)}>Оспорить</button>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
+      {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{categoryLabel(x.category)} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{statusLabel(x.status)}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{(x.evidence_count||0)<5&&(['pending','under_review'].includes(x.status)||(MOD_ROLES.includes(role)&&x.status==='disputed'))&&<label className="attach-more">Добавить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>{const file=e.target.files?.[0];if(file)uploadEvidence(x.reference,file);e.currentTarget.value=''}}/></label>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
     </section>
 
-    <section className="panel">
-      <div className="panel-title"><div><h2><LockKeyhole/> Приватность и данные</h2><p>Экспорт данных аккаунта и управление запросами на удаление.</p></div></div>
-      <div className="privacy-actions">
-        <button className="secondary" disabled={busy||!initData} onClick={exportMyData}><FileText size={15}/> Скачать мои данные</button>
-      </div>
-      <label className="privacy-request-label">Причина запроса на удаление (необязательно)
-        <textarea value={privacyReason} onChange={e=>setPrivacyReason(e.target.value)} maxLength={1500} placeholder="Укажите, какие данные или обстоятельства относятся к запросу."/>
-      </label>
-      <button className="danger-outline privacy-delete" disabled={busy||!initData} onClick={requestDeletion}>Отправить запрос на удаление</button>
-      <p className="form-note">Запрос рассматривается уполномоченным модератором. Одобрение не означает автоматического удаления записей, необходимых для аудита, рассмотрения споров и отправки исправлений.</p>
-      {privacyRequests.length?privacyRequests.map(x=><div className="privacy-row" key={x.id}><div><b>Запрос на удаление</b><small>{new Date(x.created_at).toLocaleString('ru-RU')}</small>{x.review_note&&<small>Комментарий: {x.review_note}</small>}</div><div className="privacy-row-actions"><span className={'status status-'+x.status}>{x.status}</span>{x.status==='pending'&&<button className="small secondary" disabled={busy} onClick={()=>withdrawPrivacyRequest(x.id)}>Отозвать</button>}</div></div>):<p className="empty">Запросов на удаление пока нет.</p>}
+    <section className="panel appeal-center">
+      <div className="panel-title"><div><h2><Gavel/> Подать апелляцию</h2><p>Найди запись по своему Telegram ID или username и выбери конкретную жалобу, которую оспариваешь.</p></div></div>
+      <div className="lookup"><input placeholder="Твой Telegram ID или @username" value={appealIdentifier} onChange={e=>setAppealIdentifier(e.target.value.trim())}/><button disabled={appealLookupBusy||!appealIdentifier.trim()} onClick={findAppealRecords}><Search size={16}/>{appealLookupBusy?'Поиск…':'Найти мои жалобы'}</button></div>
+      {appealLookupResult&&<div className="appeal-results"><div className="appeal-identity"><b>Аккаунт: {appealLookupResult.telegram_id||'не найден'}</b><small>{appealLookupResult.notice}</small></div>
+        {appealLookupResult.matches?.filter((x:any)=>x.status==='approved').length?appealLookupResult.matches.filter((x:any)=>x.status==='approved').map((x:any)=><div className="appeal-record" key={x.reference}><div className="report-head"><div><b>{x.reference}</b><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className="status status-approved">Одобрена</span></div><p>{x.summary||'Публичное описание отсутствует.'}</p><label>Почему запись неверна?<textarea value={appealReasons[x.reference]||''} onChange={e=>setAppealReasons(v=>({...v,[x.reference]:e.target.value}))} minLength={20} maxLength={2000} placeholder="Опиши, почему эта жалоба относится к ошибке или неверным сведениям (от 20 символов)."/></label><label className="attach-more">Приложить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>setAppealEvidence(v=>({...v,[x.reference]:e.target.files?.[0]||null}))}/></label><button className="submit" disabled={busy||(appealReasons[x.reference]||'').trim().length<20} onClick={()=>appeal(x.reference)}>Подать апелляцию по {x.reference}</button></div>):<p className="empty">Нет одобренных записей, которые можно оспорить. Апелляции по уже оспариваемым и отклонённым записям повторно не принимаются.</p>}
+      </div>}
     </section>
 
     {role==='super_admin'&&<section className="panel">
@@ -395,14 +392,6 @@ export default function Home() {
         <button className="wide submit" disabled={busy||newCategoryCode.length<2||newCategoryLabel.trim().length<2}>Добавить категорию</button>
       </form>
       {categories.map(item=><div className="privacy-row" key={item.code}><div><b>{item.label}</b><small>{item.code} · {item.description||'Без описания'} · {item.requires_evidence?'Нужны доказательства':'Доказательства необязательны'}</small></div><div className="privacy-row-actions"><span className={'status '+(item.is_active?'status-approved':'status-revoked')}>{item.is_active?'Активна':'В архиве'}</span><button className="small secondary" disabled={busy} onClick={()=>editCategory(item)}>Изменить</button><button className="small secondary" disabled={busy} onClick={()=>toggleCategory(item)}>{item.is_active?'Архивировать':'Восстановить'}</button></div></div>)}
-    </section>}
-    {MOD_ROLES.includes(role)&&<section className="panel">
-      <div className="panel-title"><div><h2><LockKeyhole/> Очередь запросов на удаление</h2><p>Рассмотрение обращений по приватности. Одобрение не стирает данные автоматически.</p></div><span className="count">{privacyPending.length}</span></div>
-      {privacyPending.length?privacyPending.map(x=><div className="privacy-review" key={x.id}>
-        <div><b>Telegram ID {x.telegram_id}</b><small>{new Date(x.created_at).toLocaleString('ru-RU')}</small>{x.reason&&<p>{x.reason}</p>}</div>
-        <textarea value={privacyReviewNotes[x.id]||''} onChange={e=>setPrivacyReviewNotes(v=>({...v,[x.id]:e.target.value}))} maxLength={1500} placeholder="Обоснование решения (минимум 10 символов)"/>
-        <div className="decision-actions"><button className="approve" disabled={busy||(privacyReviewNotes[x.id]||'').trim().length<10} onClick={()=>reviewPrivacyRequest(x.id,'approve')}>Одобрить запрос</button><button className="reject" disabled={busy||(privacyReviewNotes[x.id]||'').trim().length<10} onClick={()=>reviewPrivacyRequest(x.id,'reject')}>Отклонить</button></div>
-      </div>):<p className="empty">Нет запросов, ожидающих рассмотрения.</p>}
     </section>}
     {role==='super_admin'&&<section className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
       {pendingCommunities.length?pendingCommunities.map(c=><div className="community-approval" key={c.id}><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id}</small><small>Администраторы: {(c.admin_ids||[]).join(', ')||'ожидается синхронизация'}</small></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>approveCommunity(c,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>approveCommunity(c,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых заявок на подключение нет.</p>}
