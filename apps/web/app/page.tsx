@@ -53,7 +53,7 @@ export default function Home() {
   const [newCategoryDescription,setNewCategoryDescription]=useState('');
   const [newCategoryRequiresEvidence,setNewCategoryRequiresEvidence]=useState(true);
   const [description,setDescription]=useState('');
-  const [evidence,setEvidence]=useState<File|null>(null);
+  const [evidence,setEvidence]=useState<File[]>([]);
   const [reviewReason,setReviewReason]=useState('');
   const [publicSummary,setPublicSummary]=useState('');
   const [appealReasons,setAppealReasons]=useState<Record<string,string>>({});
@@ -211,13 +211,17 @@ export default function Home() {
         telegram_id:/^\d+$/.test(targetId)?Number(targetId):null,target_username:/^\d+$/.test(targetId)?null:targetId.replace(/^@/,''),category,description,acknowledgement:true
       })});
       let evidenceMessage='';
-      if(evidence){
-        const data=new FormData();data.append('file',evidence);
-        try{await request('/api/v1/evidence/'+created.reference,{method:'POST',body:data});evidenceMessage=' Доказательство загружено.'}
-        catch(err){evidenceMessage=' Заявка создана, но файл не загрузился: '+(err instanceof Error?err.message:'ошибка')+'. Его можно добавить позже.'}
+      if(evidence.length){
+        const failures:string[]=[];
+        for(const file of evidence){
+          const data=new FormData();data.append('file',file);
+          try{await request('/api/v1/evidence/'+created.reference,{method:'POST',body:data})}
+          catch(err){failures.push(file.name+': '+(err instanceof Error?err.message:'ошибка загрузки'))}
+        }
+        evidenceMessage=failures.length?' Не удалось загрузить: '+failures.join('; '):' Загружено доказательств: '+evidence.length+'.';
       }
       setNotice('Заявка '+created.reference+' отправлена на центральную проверку.'+evidenceMessage);
-      setTargetId('');setDescription('');setEvidence(null);setShowSubmit(false);await loadData();
+      setTargetId('');setDescription('');setEvidence([]);setShowSubmit(false);await loadData();
     }catch(err){setError(err instanceof Error?err.message:'Не удалось отправить заявку')}
     finally{setBusy(false)}
   }
@@ -327,11 +331,11 @@ export default function Home() {
         <label>Telegram ID или @username<input value={targetId} onChange={e=>setTargetId(e.target.value.trim().replace(/^@/,'@'))} minLength={4} maxLength={64} required placeholder="123456789 или @username"/></label>
         <label>Категория<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.filter(x=>x.is_active).map(x=><option key={x.code} value={x.code}>{x.label}</option>)}</select></label>
         <label className="wide">Описание инцидента<textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={30} maxLength={3000} required placeholder="Опишите проверяемые факты, контекст и обстоятельства (от 30 символов)."/></label>
-        <label className="wide upload"> <Paperclip size={16}/> Доказательство (JPEG, PNG или PDF, до 12 МБ)<input type="file" accept="image/jpeg,image/png,image/pdf,application/pdf" onChange={e=>setEvidence(e.target.files?.[0]||null)}/></label>
+        <label className="wide upload"> <Paperclip size={16}/> Доказательства: до 6 изображений/PDF или одно видео MP4/WebM (до 12 МБ каждый)<input type="file" multiple accept="image/jpeg,image/png,application/pdf,video/mp4,video/webm" onChange={e=>{const files=Array.from(e.target.files||[]);if(files.length>6){setError('Можно приложить не более 6 файлов.');setEvidence(files.slice(0,6))}else{setError('');setEvidence(files)}e.currentTarget.value=''}}/><small>{evidence.length?evidence.map(f=>f.name).join(' · '):'Выбери до 6 файлов. Видео можно приложить одним файлом.'}</small></label>
         <p className="form-note wide">{selectedCategory?.requires_evidence?'Для этой категории необходимо приложить доказательство. ':''}Заявка не создаёт публичного обвинения. До решения сетевого модератора уведомления в группы не отправляются. Telegram ID идентифицирует аккаунт, а не личность человека.</p>
-        <button className="wide submit" disabled={busy||!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(targetId.trim())||description.trim().length<30||(selectedCategory?.requires_evidence&&!evidence)}>{busy?'Отправка…':'Отправить на проверку'}</button>
+        <button className="wide submit" disabled={busy||!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(targetId.trim())||description.trim().length<30||(selectedCategory?.requires_evidence&&evidence.length===0)}>{busy?'Отправка…':'Отправить на проверку'}</button>
       </form>}
-      {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{categoryLabel(x.category)} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{statusLabel(x.status)}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{(x.evidence_count||0)<5&&(['pending','under_review'].includes(x.status)||(MOD_ROLES.includes(role)&&x.status==='disputed'))&&<label className="attach-more">Добавить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf" onChange={e=>{const file=e.target.files?.[0];if(file)uploadEvidence(x.reference,file);e.currentTarget.value=''}}/></label>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
+      {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{categoryLabel(x.category)} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{statusLabel(x.status)}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{(x.evidence_count||0)<6&&(['pending','under_review'].includes(x.status)||(MOD_ROLES.includes(role)&&x.status==='disputed'))&&<label className="attach-more">Добавить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf,video/mp4,video/webm" onChange={e=>{const file=e.target.files?.[0];if(file)uploadEvidence(x.reference,file);e.currentTarget.value=''}}/></label>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
     </section>
 
     <section className="panel appeal-center">
