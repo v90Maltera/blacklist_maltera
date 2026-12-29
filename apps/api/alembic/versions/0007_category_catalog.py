@@ -33,7 +33,7 @@ def upgrade():
             sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         )
     columns = {c["name"]: c for c in sa.inspect(bind).get_columns("incidents")}
-    if "category" in columns and isinstance(columns["category"]["type"], sa.Enum):
+    if "category" in columns and getattr(columns["category"]["type"], "name", None) == "incident_category":
         op.execute("ALTER TABLE incidents ALTER COLUMN category TYPE VARCHAR(64) USING category::text")
         op.execute("DROP TYPE IF EXISTS incident_category")
     for code,label,description,sort_order in DEFAULTS:
