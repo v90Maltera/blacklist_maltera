@@ -571,13 +571,21 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
         allowed_statuses.add(IncidentStatus.disputed)
     if x.status not in allowed_statuses:
         raise HTTPException(409,"Evidence can be attached to pending or under-review incidents, disputed incidents by moderators, or approved incidents by the reported account")
-    current_files=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
+    existing_types=(await db.scalars(select(EvidenceMetadata.media_type).where(EvidenceMetadata.incident_id==x.id))).all()
+    current_files=len(existing_types)
     if current_files>=6: raise HTTPException(409,"This incident already has the maximum of six evidence files")
     await enforce_rate_limit(db,actor.telegram_id,"evidence_upload",6,86400)
     allowed={"image/jpeg":b"\xff\xd8\xff","image/png":b"\x89PNG\r\n\x1a\n","application/pdf":b"%PDF-"}
     video_types={"video/mp4","video/webm"}
     if file.content_type not in allowed and file.content_type not in video_types:
         raise HTTPException(415,"Unsupported evidence type. Use JPEG, PNG, PDF, MP4 or WebM")
+    # Evidence policy: up to six images/PDFs OR exactly one video, never a mixture.
+    existing_has_video=any(media_type in video_types for media_type in existing_types)
+    incoming_is_video=file.content_type in video_types
+    if incoming_is_video and current_files:
+        raise HTTPException(409,"A video must be the only evidence file. Remove existing evidence before uploading it.")
+    if existing_has_video and not incoming_is_video:
+        raise HTTPException(409,"This incident already has a video. Additional images or documents are not allowed.")
     data=await file.read(settings.evidence_max_bytes+1)
     valid_video = (
         file.content_type=="video/mp4" and len(data)>=12 and data[4:8]==b"ftyp"
