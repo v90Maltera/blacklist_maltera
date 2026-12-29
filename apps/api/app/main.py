@@ -235,11 +235,9 @@ async def update_community_settings(community_id:uuid.UUID,payload:CommunitySett
 
 @app.post("/api/v1/my-communities/{community_id}/disconnect")
 async def disconnect_community(community_id:uuid.UUID,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_superadmin(actor)
     community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)))
     if not community: raise HTTPException(404,"Community not found")
-    admin=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
-        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
-    if not admin and actor.role!="super_admin": raise HTTPException(403,"Community administrator access required")
     community.network_enabled=False
     await audit(db,actor.telegram_id,"community.disconnected","community",community.id)
     await db.commit()
