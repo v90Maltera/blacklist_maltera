@@ -199,7 +199,7 @@ async def me(actor: Actor = Depends(current_actor)):
 
 @app.get("/api/v1/overview")
 async def overview(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
-    communities = await db.scalar(select(func.count()).select_from(Community).where(Community.is_active.is_(True))) or 0
+    communities = await db.scalar(select(func.count()).select_from(Community).where(Community.is_active.is_(True), Community.network_enabled.is_(True))) or 0
     approved = await db.scalar(select(func.count()).select_from(Incident).where(Incident.status == IncidentStatus.approved)) or 0
     pending = await db.scalar(select(func.count()).select_from(Incident).where(Incident.status.in_([IncidentStatus.pending,IncidentStatus.under_review]))) or 0
     queued = await db.scalar(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.state == "queued")) or 0
@@ -222,6 +222,8 @@ async def update_community_settings(community_id:uuid.UUID,payload:CommunitySett
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
     if not admin and actor.role!="super_admin": raise HTTPException(403,"Community administrator access required")
     changes=payload.model_dump(exclude_unset=True)
+    if "network_enabled" in changes and actor.role!="super_admin":
+        raise HTTPException(403,"Only the network owner can approve community connection")
     if any(value is None for value in changes.values()):
         raise HTTPException(422,"Community settings cannot be null")
     for key,value in changes.items(): setattr(community,key,value)
@@ -242,6 +244,47 @@ async def disconnect_community(community_id:uuid.UUID,actor:Actor=Depends(curren
     await audit(db,actor.telegram_id,"community.disconnected","community",community.id)
     await db.commit()
     return {"disconnected":True,"community_id":str(community.id)}
+
+
+@app.get("/api/v1/network/communities/pending")
+async def pending_communities(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_superadmin(actor)
+    rows=(await db.execute(select(Community).where(Community.is_active.is_(True),Community.network_enabled.is_(False),
+        select(CommunityAdmin.id).where(CommunityAdmin.community_id==Community.id,CommunityAdmin.is_active.is_(True)).exists()
+    ).order_by(Community.created_at.asc()))).scalars().all()
+    result=[]
+    for community in rows:
+        admins=(await db.scalars(select(CommunityAdmin.telegram_user_id).where(
+            CommunityAdmin.community_id==community.id,CommunityAdmin.is_active.is_(True)))).all()
+        result.append({"id":str(community.id),"chat_id":community.telegram_chat_id,"title":community.title,
+            "username":community.username,"admin_ids":admins,"created_at":community.created_at})
+    return result
+
+@app.post("/api/v1/network/communities/{community_id}/approve")
+async def approve_community(community_id:uuid.UUID,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_superadmin(actor)
+    community=await db.scalar(select(Community).where(Community.id==community_id).with_for_update())
+    if not community or not community.is_active: raise HTTPException(404,"Community request not found")
+    if community.network_enabled: return {"approved":True,"already_approved":True}
+    community.network_enabled=True
+    community.alerts_enabled=True
+    community.observations_enabled=True
+    await audit(db,actor.telegram_id,"community.network_approved","community",community.id,{"chat_id":community.telegram_chat_id})
+    await db.commit()
+    return {"approved":True,"community_id":str(community.id)}
+
+@app.post("/api/v1/network/communities/{community_id}/reject")
+async def reject_community(community_id:uuid.UUID,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_superadmin(actor)
+    community=await db.scalar(select(Community).where(Community.id==community_id).with_for_update())
+    if not community or not community.is_active: raise HTTPException(404,"Community request not found")
+    community.is_active=False
+    community.network_enabled=False
+    admins=(await db.scalars(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id))).all()
+    for admin in admins: admin.is_active=False
+    await audit(db,actor.telegram_id,"community.network_rejected","community",community.id,{"chat_id":community.telegram_chat_id})
+    await db.commit()
+    return {"rejected":True,"community_id":str(community.id)}
 
 @app.get("/api/v1/network/roles")
 async def network_roles(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
@@ -576,8 +619,11 @@ async def evidence_get(evidence_id:uuid.UUID,actor:Actor=Depends(current_actor),
 async def register_community(chat_id:int,title:str,username:str|None=None,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
     check_internal(x_internal_secret)
     x=await db.scalar(select(Community).where(Community.telegram_chat_id==chat_id))
-    if x: x.title=title[:255]; x.username=username; x.is_active=True
-    else: db.add(Community(telegram_chat_id=chat_id,title=title[:255],username=username))
+    if x:
+        x.title=title[:255]; x.username=username; x.is_active=True
+    else:
+        # A newly discovered group stays outside the network until the owner approves it.
+        db.add(Community(telegram_chat_id=chat_id,title=title[:255],username=username,network_enabled=False))
     await db.commit(); return {"registered":True}
 
 @app.post("/internal/communities/deactivate")
@@ -632,7 +678,7 @@ async def observe(payload:Observation,x_internal_secret:str|None=Header(default=
     check_internal(x_internal_secret)
     community=await db.scalar(select(Community).where(Community.telegram_chat_id==payload.chat_id))
     if not community:
-        community=Community(telegram_chat_id=payload.chat_id,title=payload.title,username=payload.username); db.add(community); await db.flush()
+        community=Community(telegram_chat_id=payload.chat_id,title=payload.title,username=payload.username,network_enabled=False); db.add(community); await db.flush()
     else:
         community.title=payload.title; community.username=payload.username; community.is_active=True
     if not community.network_enabled or not community.observations_enabled:
