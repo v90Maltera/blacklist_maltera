@@ -29,6 +29,7 @@ type DeliveryHistory = {id:string;community_title:string;community_username?:str
 type Detail = Incident & {evidence:Evidence[];review_history:ReviewHistory[];delivery_history:DeliveryHistory[];delivery_history_total:number};
 type Stats = {connected_communities:number;approved_accounts:number;pending_reviews:number;queued_alerts:number};
 type PrivacyRequestRow = {id:string;type:string;status:string;reason?:string|null;review_note?:string|null;created_at:string;reviewed_at?:string|null};
+type AccountIncident = {reference:string;category:string;status:string;summary?:string|null;created_at:string};
 type ModeratorOverview = {pending:number;under_review:number;disputed:number;my_decisions:number;my_approvals:number;my_rejections:number;privacy_requests_pending:number};
 
 export default function Home() {
@@ -38,6 +39,7 @@ export default function Home() {
   const [communities,setCommunities]=useState<Community[]>([]);
   const [communityMetrics,setCommunityMetrics]=useState<Record<string,CommunityMetric>>({});
   const [communityAdminInputs,setCommunityAdminInputs]=useState<Record<string,string>>({});
+  const [accountIncidents,setAccountIncidents]=useState<AccountIncident[]>([]);
   const [privacyRequests,setPrivacyRequests]=useState<PrivacyRequestRow[]>([]);
   const [privacyReason,setPrivacyReason]=useState('');
   const [pendingPrivacyRequests,setPendingPrivacyRequests]=useState<any[]>([]);
@@ -83,10 +85,10 @@ export default function Home() {
     if(!initData)return;
     if(!API_CONFIGURED){setError('API сервиса ещё не подключён. Панель будет доступна после настройки серверной части.');return;}
     const h=headers();
-    const [meRes,statsRes,communityRes,mineRes,categoryRes,communityOverviewRes,privacyRes]=await Promise.all([
+    const [meRes,statsRes,communityRes,mineRes,categoryRes,communityOverviewRes,privacyRes,accountIncidentsRes]=await Promise.all([
       fetch(API+'/api/v1/me',{headers:h}),fetch(API+'/api/v1/overview',{headers:h}),
       fetch(API+'/api/v1/my-communities',{headers:h}),fetch(API+'/api/v1/my-submissions',{headers:h}),fetch(API+'/api/v1/categories',{headers:h}),
-      fetch(API+'/api/v1/my-communities/overview',{headers:h}),fetch(API+'/api/v1/privacy/requests',{headers:h})
+      fetch(API+'/api/v1/my-communities/overview',{headers:h}),fetch(API+'/api/v1/privacy/requests',{headers:h}),fetch(API+'/api/v1/my-account/incidents',{headers:h})
     ]);
     if(!meRes.ok||!statsRes.ok)throw new Error('Не удалось подключиться к API');
     const me=await meRes.json();setRole(me.role);setStats(await statsRes.json());
@@ -94,6 +96,7 @@ export default function Home() {
     if(communityOverviewRes.ok){const rows:CommunityMetric[]=await communityOverviewRes.json();setCommunityMetrics(Object.fromEntries(rows.map(row=>[row.id,row])))}else setCommunityMetrics({});
     if(mineRes.ok)setMine(await mineRes.json());
     if(privacyRes.ok)setPrivacyRequests(await privacyRes.json());
+    if(accountIncidentsRes.ok)setAccountIncidents(await accountIncidentsRes.json());
     if(categoryRes.ok){const rows:Category[]=await categoryRes.json();if(rows.length){setCategories(rows);if(!rows.some(x=>x.code===category&&x.is_active))setCategory(rows[0].code)}}
     if(me.role==='super_admin'){
       const [rolesRes,auditRes,communityQueueRes]=await Promise.all([
@@ -414,6 +417,12 @@ export default function Home() {
         <button className="wide submit" type="submit" disabled={busy}>{busy?'Отправка…':'Отправить на проверку'}</button>
       </form>}
       {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{categoryLabel(x.category)} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{statusLabel(x.status)}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{(x.evidence_count||0)<6&&(['pending','under_review'].includes(x.status)||(MOD_ROLES.includes(role)&&x.status==='disputed'))&&<label className="attach-more">Добавить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf,video/mp4,video/webm" onChange={e=>{const file=e.target.files?.[0];if(file)uploadEvidence(x.reference,file);e.currentTarget.value=''}}/></label>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
+    </section>
+
+    <section className="panel account-records">
+      <div className="panel-title"><div><h2><Fingerprint/> Записи о моём аккаунте</h2><p>Только сведения о твоём Telegram-аккаунте. Данные заявителей и внутренние материалы модерации не показываются.</p></div><span className="count">{accountIncidents.length}</span></div>
+      {accountIncidents.length?accountIncidents.map(row=><div className="account-record-row" key={row.reference}><div><b>{row.reference}</b><small>{categoryLabel(row.category)} · {new Date(row.created_at).toLocaleDateString('ru-RU')}</small>{row.summary?<p>{row.summary}</p>:<p className="form-note">{row.status==='disputed'?'Запись оспаривается; идёт повторная проверка.':row.status==='pending'||row.status==='under_review'?'По записи ещё не принято окончательное решение.':row.status==='rejected'?'Запись отклонена и не участвует в публичной проверке.':row.status==='revoked'?'Запись отозвана и не участвует в публичной проверке.':'Публичное описание недоступно.'}</p>}</div><span className={'status status-'+row.status}>{statusLabel(row.status)}</span></div>):<p className="empty">Подтверждённых или рассматриваемых записей о твоём аккаунте не найдено.</p>}
+      <button className="secondary" onClick={()=>{setAppealIdentifier(String((window.Telegram?.WebApp as any)?.initDataUnsafe?.user?.id||''));document.querySelector('.appeal-center')?.scrollIntoView({behavior:'smooth',block:'start'})}}>Перейти к апелляции</button>
     </section>
 
     <section className="panel privacy-center">
