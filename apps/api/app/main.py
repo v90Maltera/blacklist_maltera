@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_, and_, text, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .auth import Actor, current_actor, require_network_moderator, require_superadmin
+from .auth import Actor, current_actor, require_network_moderator, require_network_admin, require_superadmin
 from .db import SessionLocal, engine, settings
 from .storage import delete_evidence, get_evidence, put_evidence
 from .review_policy import may_review_incident, may_review_privacy_request
@@ -102,7 +102,7 @@ class Appeal(BaseModel):
 
 class RoleGrant(BaseModel):
     telegram_id: int = Field(gt=0)
-    role: str = Field(pattern="^(network_moderator|senior_moderator)$")
+    role: str = Field(pattern="^(network_admin|network_moderator|senior_moderator)$")
 
 class CommunitySettings(BaseModel):
     network_enabled: bool | None = None
@@ -174,7 +174,7 @@ async def list_categories(actor: Actor = Depends(current_actor), db: AsyncSessio
 
 @app.post("/api/v1/categories", status_code=201)
 async def create_category(payload: CategoryCreate, actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
-    require_superadmin(actor)
+    require_network_admin(actor)
     if await db.get(CategoryDefinition, payload.code):
         raise HTTPException(409,"Category code already exists")
     row = CategoryDefinition(code=payload.code,label=payload.label.strip(),description=payload.description.strip(),
@@ -186,7 +186,7 @@ async def create_category(payload: CategoryCreate, actor: Actor = Depends(curren
 
 @app.patch("/api/v1/categories/{code}")
 async def update_category(code: str, payload: CategoryUpdate, actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
-    require_superadmin(actor)
+    require_network_admin(actor)
     row = await db.get(CategoryDefinition,code)
     if not row: raise HTTPException(404,"Category not found")
     changes = payload.model_dump(exclude_unset=True)
@@ -360,7 +360,7 @@ async def disconnect_community(community_id:uuid.UUID,actor:Actor=Depends(curren
 
 @app.get("/api/v1/network/communities/pending")
 async def pending_communities(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
-    require_superadmin(actor)
+    require_network_admin(actor)
     rows=(await db.execute(select(Community).where(Community.is_active.is_(True),Community.network_enabled.is_(False),
         select(CommunityAdmin.id).where(CommunityAdmin.community_id==Community.id,CommunityAdmin.is_active.is_(True)).exists()
     ).order_by(Community.created_at.asc()))).scalars().all()
@@ -374,7 +374,7 @@ async def pending_communities(actor:Actor=Depends(current_actor),db:AsyncSession
 
 @app.post("/api/v1/network/communities/{community_id}/approve")
 async def approve_community(community_id:uuid.UUID,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
-    require_superadmin(actor)
+    require_network_admin(actor)
     community=await db.scalar(select(Community).where(Community.id==community_id).with_for_update())
     if not community or not community.is_active: raise HTTPException(404,"Community request not found")
     if community.network_enabled: return {"approved":True,"already_approved":True}
@@ -387,7 +387,7 @@ async def approve_community(community_id:uuid.UUID,actor:Actor=Depends(current_a
 
 @app.post("/api/v1/network/communities/{community_id}/reject")
 async def reject_community(community_id:uuid.UUID,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
-    require_superadmin(actor)
+    require_network_admin(actor)
     community=await db.scalar(select(Community).where(Community.id==community_id).with_for_update())
     if not community or not community.is_active: raise HTTPException(404,"Community request not found")
     community.is_active=False
@@ -1127,7 +1127,7 @@ async def retention_purge(x_internal_secret: str | None = Header(default=None),
 
 @app.get("/api/v1/audit")
 async def audit_log(limit:int=Query(100,ge=1,le=250),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
-    require_superadmin(actor)
+    require_network_admin(actor)
     rows=(await db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit))).all()
     return [{"actor":x.actor_telegram_id,"action":x.action,"object_type":x.object_type,"object_id":x.object_id,
         "details":x.details,"created_at":x.created_at} for x in rows]
