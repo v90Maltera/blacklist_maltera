@@ -68,6 +68,8 @@ export default function Home() {
   const [privacyPending,setPrivacyPending]=useState<any[]>([]);
   const [privacyReviewNotes,setPrivacyReviewNotes]=useState<Record<string,string>>({});
   const [privacyReason,setPrivacyReason]=useState('');
+  const [pendingCommunities,setPendingCommunities]=useState<any[]>([]);
+  const [moderationTab,setModerationTab]=useState<'complaints'|'appeals'>('complaints');
 
   const headers=useCallback((extra:Record<string,string>={})=>({'X-Telegram-Init-Data':initData,...extra}),[initData]);
   const loadData=useCallback(async()=>{
@@ -86,12 +88,14 @@ export default function Home() {
     const privacyRes=await fetch(API+'/api/v1/privacy/requests',{headers:h});
     if(privacyRes.ok)setPrivacyRequests(await privacyRes.json());
     if(me.role==='super_admin'){
-      const [rolesRes,auditRes]=await Promise.all([
-        fetch(API+'/api/v1/network/roles',{headers:h}),fetch(API+'/api/v1/audit?limit=30',{headers:h})
+      const [rolesRes,auditRes,communityQueueRes]=await Promise.all([
+        fetch(API+'/api/v1/network/roles',{headers:h}),fetch(API+'/api/v1/audit?limit=30',{headers:h}),
+        fetch(API+'/api/v1/network/communities/pending',{headers:h})
       ]);
       if(rolesRes.ok)setRoleAssignments(await rolesRes.json());
       if(auditRes.ok)setAuditRows(await auditRes.json());
-    } else {setRoleAssignments([]);setAuditRows([])}
+      if(communityQueueRes.ok)setPendingCommunities(await communityQueueRes.json());
+    } else {setRoleAssignments([]);setAuditRows([]);setPendingCommunities([])}
     if(MOD_ROLES.includes(me.role)){
       const privacyQueue=await fetch(API+'/api/v1/privacy/requests/pending',{headers:h});
       if(privacyQueue.ok)setPrivacyPending(await privacyQueue.json());
@@ -125,8 +129,9 @@ export default function Home() {
   const statusPriority=(value:string)=>({disputed:0,pending:1,under_review:2,approved:3,rejected:4,revoked:5}[value]??6);
   const selectedCategory=categories.find(item=>item.code===category);
   const filteredIncidents=incidents.filter(item=>{
-    const statusMatch=incidentStatusFilter==='all'||
-      (incidentStatusFilter==='actionable'?['pending','under_review','disputed'].includes(item.status):item.status===incidentStatusFilter);
+    const tabMatch=moderationTab==='appeals'?item.status==='disputed':item.status!=='disputed';
+    const statusMatch=tabMatch&&(incidentStatusFilter==='all'||
+      (incidentStatusFilter==='actionable'?['pending','under_review'].includes(item.status):item.status===incidentStatusFilter));
     const query=incidentSearch.trim().toLowerCase();
     const searchMatch=!query||[item.reference,String(item.telegram_id),item.category,categoryLabel(item.category),item.description].some(value=>value.toLowerCase().includes(query));
     return statusMatch&&searchMatch;
@@ -163,6 +168,16 @@ export default function Home() {
     if(!r.ok)throw new Error(data.detail||'Запрос не выполнен');
     return data;
   }
+  async function approveCommunity(c:any,decision:'approve'|'reject'){
+    const verb=decision==='approve'?'подключить к централизованной сети':'отклонить заявку на подключение';
+    if(!window.confirm('Подтвердить: '+verb+' группу «'+c.title+'»?'))return;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/network/communities/'+c.id+'/'+decision,{method:'POST'});
+      setNotice(decision==='approve'?'Группа подключена к BLACKLIST NETWORK.':'Заявка группы отклонена.');await loadData();
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось обработать заявку группы')}
+    finally{setBusy(false)}
+  }
+
   async function grantRole(e:FormEvent){
     e.preventDefault();setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/network/roles',{method:'POST',body:JSON.stringify({telegram_id:Number(roleTelegramId),role:roleValue})});
@@ -334,12 +349,12 @@ export default function Home() {
 
     <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Управление подключением, наблюдениями и предупреждениями.</p></div><span className="count">{communities.length}</span></div>
       {communities.length?communities.map(c=><div className="community-card" key={c.id}>
-        <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'CONNECTED':'DISCONNECTED'}</span></div>
+        <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
+        {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения владельцем BLACKLIST NETWORK.</p>:null}
         <div className="community-controls">
-          <label><input type="checkbox" checked={c.network_enabled} disabled={busy} onChange={e=>updateCommunity(c,'network_enabled',e.target.checked)}/> Участие в сети</label>
-          <label><input type="checkbox" checked={c.observations_enabled} disabled={busy||!c.network_enabled} onChange={e=>updateCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение аккаунтов</label>
-          <label><input type="checkbox" checked={c.alerts_enabled} disabled={busy||!c.network_enabled} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Новые предупреждения</label>
-          <button className="small danger-outline" disabled={busy||!c.network_enabled} onClick={()=>disconnectCommunity(c)}>Отключить от сети</button>
+          {c.network_enabled?<><label><input type="checkbox" checked={c.observations_enabled} disabled={busy} onChange={e=>updateCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение аккаунтов</label>
+          <label><input type="checkbox" checked={c.alerts_enabled} disabled={busy} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Новые предупреждения</label>
+          <button className="small danger-outline" disabled={busy} onClick={()=>disconnectCommunity(c)}>Отключить от сети</button></>:<span className="form-note">Настройки станут доступны после одобрения заявки.</span>}
         </div>
       </div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
     </section>
@@ -389,7 +404,11 @@ export default function Home() {
         <div className="decision-actions"><button className="approve" disabled={busy||(privacyReviewNotes[x.id]||'').trim().length<10} onClick={()=>reviewPrivacyRequest(x.id,'approve')}>Одобрить запрос</button><button className="reject" disabled={busy||(privacyReviewNotes[x.id]||'').trim().length<10} onClick={()=>reviewPrivacyRequest(x.id,'reject')}>Отклонить</button></div>
       </div>):<p className="empty">Нет запросов, ожидающих рассмотрения.</p>}
     </section>}
-    {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Рассмотрение инцидентов, доказательств и апелляций.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
+    {role==='super_admin'&&<section className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
+      {pendingCommunities.length?pendingCommunities.map(c=><div className="community-approval" key={c.id}><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id}</small><small>Администраторы: {(c.admin_ids||[]).join(', ')||'ожидается синхронизация'}</small></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>approveCommunity(c,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>approveCommunity(c,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых заявок на подключение нет.</p>}
+    </section>}
+    {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Две независимые очереди: первичные жалобы и апелляции.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
+      <div className="moderation-tabs"><button className={moderationTab==='complaints'?'active':''} onClick={()=>{setModerationTab('complaints');setSelected(null);setIncidentStatusFilter('actionable')}}>Жалобы <span>{incidents.filter(x=>x.status!=='disputed'&&['pending','under_review'].includes(x.status)).length}</span></button><button className={moderationTab==='appeals'?'active':''} onClick={()=>{setModerationTab('appeals');setSelected(null);setIncidentStatusFilter('disputed')}}>Апелляции <span>{incidents.filter(x=>x.status==='disputed').length}</span></button></div>
       <div className="moderation-filters"><input aria-label="Поиск заявок" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Поиск по номеру, Telegram ID, категории или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">На доработке</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Отозваны</option></select><span>{filteredIncidents.length} из {incidents.length} загружено{incidentsHasMore?' · есть ещё':''}</span></div>
       <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small><ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'Нет заявок по выбранным фильтрам.':'Очередь пуста.'}</p>}{incidentsHasMore&&<button className="queue-more" disabled={loadingMoreIncidents} onClick={loadMoreIncidents}>{loadingMoreIncidents?'Загрузка…':'Загрузить ещё 100'}</button>}</div>
       {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{statusLabel(selected.status)}</span></div>
