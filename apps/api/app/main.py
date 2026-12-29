@@ -112,6 +112,10 @@ class CommunitySettings(BaseModel):
 class CommunityAdminChange(BaseModel):
     telegram_id: int = Field(gt=0, le=999999999999999)
 
+class IncidentAssignmentCreate(BaseModel):
+    telegram_id: int | None = Field(default=None, gt=0, le=999999999999999)
+    reason: str | None = Field(default=None, max_length=500)
+
 class Observation(BaseModel):
     chat_id: int
     title: str = Field(max_length=255)
@@ -548,8 +552,14 @@ async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=
     q=select(Incident).order_by(Incident.created_at.desc(),Incident.id.desc()).limit(limit).offset(offset)
     if status: q=q.where(Incident.status==status)
     rows=(await db.scalars(q)).all()
+    assignment_map={}
+    if rows:
+        active_assignments=(await db.scalars(select(IncidentAssignment).where(
+            IncidentAssignment.incident_id.in_([x.id for x in rows]),IncidentAssignment.is_active.is_(True)))).all()
+        assignment_map={str(item.incident_id):item.assigned_to_telegram_id for item in active_assignments}
     return [{"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category,
-        "status":x.status.value,"description":x.description,"created_at":x.created_at} for x in rows]
+        "status":x.status.value,"description":x.description,"created_at":x.created_at,
+        "assigned_to_telegram_id":assignment_map.get(str(x.id))} for x in rows]
 
 @app.get("/api/v1/lookup")
 async def lookup_identifier(identifier: str = Query(..., min_length=4, max_length=64), actor:Actor=Depends(current_actor), db:AsyncSession=Depends(db_session)):
@@ -583,6 +593,67 @@ async def lookup(telegram_id:int,actor:Actor=Depends(current_actor),db:AsyncSess
     return {"telegram_id":telegram_id,"matches":[{"reference":x.public_ref,"category":x.category,
         "summary":x.public_summary,"status":x.status.value,"created_at":x.created_at} for x in rows],
         "notice":"No match is not a safety guarantee. Telegram ID identifies an account, not a verified person."}
+
+@app.get("/api/v1/incidents/{reference}/assignments")
+async def incident_assignments(reference:str,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_moderator(actor)
+    incident=await db.scalar(select(Incident).where(Incident.public_ref==reference))
+    if not incident:raise HTTPException(404,"Incident not found")
+    rows=(await db.scalars(select(IncidentAssignment).where(
+        IncidentAssignment.incident_id==incident.id).order_by(
+        IncidentAssignment.created_at.desc()))).all()
+    return [{"assigned_to_telegram_id":row.assigned_to_telegram_id,
+        "assigned_by_telegram_id":row.assigned_by_telegram_id,"is_active":row.is_active,
+        "reason":row.reason,"created_at":row.created_at} for row in rows]
+
+
+@app.post("/api/v1/incidents/{reference}/assign")
+async def assign_incident(reference:str,payload:IncidentAssignmentCreate,
+    actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_moderator(actor)
+    incident=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
+    if not incident:raise HTTPException(404,"Incident not found")
+    if incident.status not in {IncidentStatus.pending,IncidentStatus.under_review,IncidentStatus.disputed}:
+        raise HTTPException(409,"Only open or disputed incidents can be assigned")
+    target_id=payload.telegram_id or actor.telegram_id
+    if target_id==incident.submitted_by_telegram_id:
+        raise HTTPException(409,"A report submitter cannot be assigned to review their own incident")
+    if target_id!=actor.telegram_id and actor.role not in {"network_admin","senior_moderator","super_admin"}:
+        raise HTTPException(403,"Only senior moderators or network admins can assign cases to other reviewers")
+    staff_ids=settings.ids(settings.superadmin_ids)|settings.ids(settings.senior_moderator_ids)|settings.ids(settings.network_moderator_ids)
+    target_assignment=await db.scalar(select(NetworkRoleAssignment).where(NetworkRoleAssignment.telegram_user_id==target_id))
+    if target_id not in staff_ids and (not target_assignment or target_assignment.role not in {"network_admin","network_moderator","senior_moderator"}):
+        raise HTTPException(404,"The selected Telegram account is not an active network moderator")
+    active=(await db.scalars(select(IncidentAssignment).where(
+        IncidentAssignment.incident_id==incident.id,IncidentAssignment.is_active.is_(True)).with_for_update())).all()
+    if any(row.assigned_to_telegram_id==target_id for row in active):
+        return {"assigned":True,"already_assigned":True,"telegram_id":target_id}
+    previous=[row.assigned_to_telegram_id for row in active]
+    for row in active:row.is_active=False
+    db.add(IncidentAssignment(incident_id=incident.id,assigned_to_telegram_id=target_id,
+        assigned_by_telegram_id=actor.telegram_id,is_active=True,reason=payload.reason.strip() if payload.reason else None))
+    await audit(db,actor.telegram_id,"incident.assigned","incident",incident.id,
+        {"previous_assignees":previous,"assigned_to":target_id,"reason":payload.reason})
+    await db.commit()
+    return {"assigned":True,"telegram_id":target_id}
+
+
+@app.post("/api/v1/incidents/{reference}/unassign")
+async def unassign_incident(reference:str,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_moderator(actor)
+    incident=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
+    if not incident:raise HTTPException(404,"Incident not found")
+    row=await db.scalar(select(IncidentAssignment).where(
+        IncidentAssignment.incident_id==incident.id,IncidentAssignment.is_active.is_(True)).with_for_update())
+    if not row:raise HTTPException(404,"Incident has no active assignment")
+    if row.assigned_to_telegram_id!=actor.telegram_id and actor.role not in {"network_admin","senior_moderator","super_admin"}:
+        raise HTTPException(403,"Only the assigned moderator or a senior reviewer can unassign this case")
+    row.is_active=False
+    await audit(db,actor.telegram_id,"incident.unassigned","incident",incident.id,
+        {"previous_assignee":row.assigned_to_telegram_id})
+    await db.commit()
+    return {"unassigned":True}
+
 
 @app.get("/api/v1/incidents/{reference}/details")
 async def details(reference:str,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
