@@ -10,6 +10,7 @@ def should_cancel_delivery(event_type: str, community, incident) -> bool:
             not community.is_active
             or not community.network_enabled
             or not community.alerts_enabled
+            or bool(community.alert_categories) and incident.category not in community.alert_categories
             or incident.status != IncidentStatus.approved
         )
     # Corrections must reach original recipients even after disconnect, but a
