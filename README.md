@@ -11,6 +11,9 @@ Telegram community incident-intelligence network. This repository is an early ru
 ## Current flows
 - Telegram WebApp initData signature verification with bounded parsing, duplicate-field rejection and strict account-ID validation.
 - Community registration and account observations from updates available to the bot.
+- Community administrators can manage local admin access, notification preferences by active incident category, delivery history and safe retries.
+- Network administrators can manage community participation, observation and alert switches, categories, onboarding and audit visibility without super-admin role-grant privileges.
+- Moderators can claim and assign cases, review assignment history, filter their own workload and resolve conflicts; active assignments close when a case leaves the review queue.
 - Incident submissions from registered community admins.
 - Private evidence storage and centrally controlled moderation.
 - Approval queues alerts only for communities where an account was observed.
