@@ -8,7 +8,7 @@ declare global {
 }
 const API = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:8000' : '');
 const API_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_API_URL) || process.env.NODE_ENV === 'development';
-const MOD_ROLES = ['network_moderator','senior_moderator','super_admin'];
+const MOD_ROLES = ['network_admin','network_moderator','senior_moderator','super_admin'];
 const DEFAULT_CATEGORIES = [
   {code:'impersonation',label:'Имитация личности / проекта',description:'Выдача себя за другого человека или проект.',is_active:true,requires_evidence:true,sort_order:10},
   {code:'payment_fraud',label:'Мошенничество с оплатой',description:'Обман при переводах и оплате.',is_active:true,requires_evidence:true,sort_order:20},
@@ -101,7 +101,7 @@ export default function Home() {
     if(accountIncidentsRes.ok)setAccountIncidents(await accountIncidentsRes.json());
     if(communityDeliveriesRes.ok)setCommunityDeliveries(await communityDeliveriesRes.json());else setCommunityDeliveries([]);
     if(categoryRes.ok){const rows:Category[]=await categoryRes.json();if(rows.length){setCategories(rows);if(!rows.some(x=>x.code===category&&x.is_active))setCategory(rows[0].code)}}
-    if(me.role==='super_admin'){
+    if(['super_admin','network_admin'].includes(me.role)){
       const [rolesRes,auditRes,communityQueueRes]=await Promise.all([
         fetch(API+'/api/v1/network/roles',{headers:h}),fetch(API+'/api/v1/audit?limit=30',{headers:h}),
         fetch(API+'/api/v1/network/communities/pending',{headers:h})
@@ -458,8 +458,8 @@ export default function Home() {
       </div>}
     </section>
 
-    {role==='super_admin'&&<section className="panel">
-      <div className="panel-title"><div><h2><FileText/> Категории инцидентов</h2><p>Главный администратор управляет справочником категорий.</p></div><span className="count">{categories.length}</span></div>
+    {['super_admin','network_admin'].includes(role)&&<section className="panel">
+      <div className="panel-title"><div><h2><FileText/> Категории инцидентов</h2><p>Сетевые администраторы управляют справочником категорий.</p></div><span className="count">{categories.length}</span></div>
       <form className="form-grid" onSubmit={createCategory}>
         <label>Код категории<input value={newCategoryCode} onChange={e=>setNewCategoryCode(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g,''))} minLength={2} maxLength={64} required placeholder="например, crypto_scam"/></label>
         <label>Название<input value={newCategoryLabel} onChange={e=>setNewCategoryLabel(e.target.value)} minLength={2} maxLength={120} required placeholder="Название категории"/></label>
@@ -469,7 +469,7 @@ export default function Home() {
       </form>
       {categories.map(item=><div className="privacy-row" key={item.code}><div><b>{item.label}</b><small>{item.code} · {item.description||'Без описания'} · {item.requires_evidence?'Нужны доказательства':'Доказательства необязательны'}</small></div><div className="privacy-row-actions"><span className={'status '+(item.is_active?'status-approved':'status-revoked')}>{item.is_active?'Активна':'В архиве'}</span><button className="small secondary" disabled={busy} onClick={()=>editCategory(item)}>Изменить</button><button className="small secondary" disabled={busy} onClick={()=>toggleCategory(item)}>{item.is_active?'Архивировать':'Восстановить'}</button></div></div>)}
     </section>}
-    {role==='super_admin'&&<section className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
+    {['super_admin','network_admin'].includes(role)&&<section className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
       {pendingCommunities.length?pendingCommunities.map(c=><div className="community-approval" key={c.id}><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id}</small><small>Администраторы: {(c.admin_ids||[]).join(', ')||'ожидается синхронизация'}</small></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>approveCommunity(c,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>approveCommunity(c,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых заявок на подключение нет.</p>}
     </section>}
     {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><LockKeyhole/> Запросы приватности</h2><p>Одобрение фиксирует решение, но не запускает автоматическое удаление данных.</p></div><span className="count">{pendingPrivacyRequests.length}</span></div>
@@ -512,7 +512,7 @@ export default function Home() {
       <div className="panel-title"><div><h2><ShieldCheck/> Управление сетевыми ролями</h2><p>Назначение модераторов и контроль административных действий.</p></div><span className="count">{roleAssignments.length}</span></div>
       <form className="role-form" onSubmit={grantRole}>
         <label>Telegram ID<input inputMode="numeric" maxLength={15} value={roleTelegramId} onChange={e=>setRoleTelegramId(e.target.value.replace(/\D/g,''))} placeholder="ID пользователя" required/></label>
-        <label>Роль<select value={roleValue} onChange={e=>setRoleValue(e.target.value)}><option value="network_moderator">Сетевой модератор</option><option value="senior_moderator">Старший модератор</option></select></label>
+        <label>Роль<select value={roleValue} onChange={e=>setRoleValue(e.target.value)}><option value="network_admin">Администратор сети</option><option value="network_moderator">Сетевой модератор</option><option value="senior_moderator">Старший модератор</option></select></label>
         <button disabled={busy||!/^\d{4,15}$/.test(roleTelegramId)}>Назначить роль</button>
       </form>
       {roleAssignments.length?roleAssignments.map(x=><div className="role-row" key={x.telegram_id}><div><b>{x.telegram_id}</b><small>{x.role.replaceAll('_',' ')} · назначил {x.granted_by}</small></div><button className="small danger-outline" disabled={busy} onClick={()=>revokeRole(x.telegram_id)}>Снять роль</button></div>):<p className="empty">Пока нет ролей, назначенных из панели.</p>}
