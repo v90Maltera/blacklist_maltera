@@ -666,6 +666,8 @@ async def details(reference:str,actor:Actor=Depends(current_actor),db:AsyncSessi
         .where(AlertDelivery.incident_id==x.id)
         .order_by(AlertDelivery.created_at.desc(),AlertDelivery.id.desc()).limit(100))).all()
     delivery_total=await db.scalar(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.incident_id==x.id)) or 0
+    assignments=(await db.scalars(select(IncidentAssignment).where(
+        IncidentAssignment.incident_id==x.id).order_by(IncidentAssignment.created_at.desc()))).all()
     return {"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category,"status":x.status.value,
         "description":x.description,"public_summary":x.public_summary,
         "evidence":[{"id":str(e.id),"media_type":e.media_type,"sha256":e.sha256,"created_at":e.created_at} for e in ev],
@@ -675,7 +677,10 @@ async def details(reference:str,actor:Actor=Depends(current_actor),db:AsyncSessi
             "event_type":d.event_type,"state":d.state,"attempts":d.attempts,"last_error":d.last_error,
             "telegram_message_id":d.telegram_message_id,"created_at":d.created_at,"delivered_at":d.delivered_at}
             for d,community in delivery_rows],
-        "delivery_history_total":delivery_total}
+        "delivery_history_total":delivery_total,
+        "assignments":[{"assigned_to_telegram_id":row.assigned_to_telegram_id,
+            "assigned_by_telegram_id":row.assigned_by_telegram_id,"is_active":row.is_active,
+            "reason":row.reason,"created_at":row.created_at} for row in assignments]}
 
 @app.post("/api/v1/incidents/{reference}/review")
 async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
