@@ -108,6 +108,7 @@ class CommunitySettings(BaseModel):
     network_enabled: bool | None = None
     alerts_enabled: bool | None = None
     observations_enabled: bool | None = None
+    alert_categories: list[str] | None = Field(default=None, max_length=50)
 
 class CommunityAdminChange(BaseModel):
     telegram_id: int = Field(gt=0, le=999999999999999)
@@ -222,7 +223,8 @@ async def my_communities(actor: Actor = Depends(current_actor), db: AsyncSession
             CommunityAdmin.community_id==community.id,CommunityAdmin.is_active.is_(True)).order_by(CommunityAdmin.telegram_user_id.asc()))).all()
         result.append({"id":str(community.id),"chat_id":community.telegram_chat_id,"title":community.title,"username":community.username,
             "network_enabled":community.network_enabled,"alerts_enabled":community.alerts_enabled,
-            "observations_enabled":community.observations_enabled,"admin_ids":admin_ids})
+            "observations_enabled":community.observations_enabled,"alert_categories":community.alert_categories or [],
+            "admin_ids":admin_ids})
     return result
 
 @app.post("/api/v1/my-communities/{community_id}/admins", status_code=201)
@@ -340,6 +342,13 @@ async def update_community_settings(community_id:uuid.UUID,payload:CommunitySett
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
     if not admin and actor.role!="super_admin": raise HTTPException(403,"Community administrator access required")
     changes=payload.model_dump(exclude_unset=True)
+    if "alert_categories" in changes:
+        codes=changes["alert_categories"]
+        if not isinstance(codes,list) or len(codes)!=len(set(codes)) or any(not isinstance(code,str) for code in codes):
+            raise HTTPException(422,"Alert categories must be a unique list")
+        active_codes=set((await db.scalars(select(CategoryDefinition.code).where(CategoryDefinition.is_active.is_(True)))).all())
+        if not set(codes).issubset(active_codes):
+            raise HTTPException(422,"One or more alert categories are unavailable")
     if "network_enabled" in changes and actor.role!="super_admin":
         raise HTTPException(403,"Only the network owner can approve community connection")
     if any(value is None for value in changes.values()):
@@ -349,7 +358,8 @@ async def update_community_settings(community_id:uuid.UUID,payload:CommunitySett
     await db.commit()
     return {"updated":True,"community_id":str(community.id),"settings":{
         "network_enabled":community.network_enabled,"alerts_enabled":community.alerts_enabled,
-        "observations_enabled":community.observations_enabled}}
+        "observations_enabled":community.observations_enabled,
+        "alert_categories":community.alert_categories or []}}
 
 @app.post("/api/v1/my-communities/{community_id}/disconnect")
 async def disconnect_community(community_id:uuid.UUID,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
@@ -377,6 +387,7 @@ async def network_communities(actor:Actor=Depends(current_actor),db:AsyncSession
         result.append({"id":str(community.id),"chat_id":community.telegram_chat_id,"title":community.title,
             "username":community.username,"network_enabled":community.network_enabled,
             "alerts_enabled":community.alerts_enabled,"observations_enabled":community.observations_enabled,
+            "alert_categories":community.alert_categories or [],
             "admin_ids":admins,"observed_accounts":observed,"created_at":community.created_at})
     return result
 
@@ -714,7 +725,11 @@ async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor)
     if new==IncidentStatus.approved:
         ids=(await db.scalars(select(CommunityAccountObservation.community_id).where(
             CommunityAccountObservation.telegram_user_id==x.telegram_user_id).distinct())).all()
-        for cid in ids: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"approved"),state="queued",telegram_user_id_snapshot=x.telegram_user_id))
+        for cid in ids:
+            community=await db.get(Community,cid)
+            if community and community.alert_categories and x.category not in community.alert_categories:continue
+            if community and community.network_enabled and community.alerts_enabled:
+                db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"approved"),state="queued",telegram_user_id_snapshot=x.telegram_user_id))
     await db.commit()
     return {"reference":reference,"status":new.value}
 
