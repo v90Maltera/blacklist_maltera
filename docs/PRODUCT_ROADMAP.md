@@ -160,3 +160,8 @@ This roadmap defines the product surfaces for four distinct audiences. It is a p
 - [ ] Add automated retention execution verification, off-site backup/restore drills and scanner/storage health alerts.
 
 These changes are committed to `feature/staging-deploy`. They are repository changes only and are not considered live until the API and frontend are deployed and verified.
+
+
+- [x] Added a community-scoped notification delivery history that hides target account IDs and private evidence.
+- [x] Added a guarded retry action for failed community notifications. It requires an active community admin, enabled network/alerts, a failed delivery, and an incident status compatible with the notification type; retries are rate-limited and audited.
+- [ ] Add community-level delivery filters and pagination for large networks.
