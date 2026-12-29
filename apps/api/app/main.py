@@ -279,7 +279,7 @@ async def my_community_deliveries(limit:int=Query(100,ge=1,le=250),
 @app.post("/api/v1/my-communities/{community_id}/deliveries/{delivery_id}/retry")
 async def retry_community_delivery(community_id:uuid.UUID,delivery_id:uuid.UUID,
     actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
-    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)))
+    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)).with_for_update())
     if not community:raise HTTPException(404,"Community not found")
     membership=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
@@ -290,7 +290,7 @@ async def retry_community_delivery(community_id:uuid.UUID,delivery_id:uuid.UUID,
         AlertDelivery.community_id==community.id).with_for_update())
     if not row:raise HTTPException(404,"Delivery record not found")
     if row.state!="failed":raise HTTPException(409,"Only failed deliveries can be retried")
-    incident=await db.get(Incident,row.incident_id)
+    incident=await db.scalar(select(Incident).where(Incident.id==row.incident_id).with_for_update())
     if not incident:raise HTTPException(404,"Incident not found")
     event=row.event_type
     expected_status=IncidentStatus.disputed if event.startswith("disputed") else (
