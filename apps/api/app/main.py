@@ -639,8 +639,8 @@ async def assign_incident(reference:str,payload:IncidentAssignmentCreate,
     if incident.status not in {IncidentStatus.pending,IncidentStatus.under_review,IncidentStatus.disputed}:
         raise HTTPException(409,"Only open or disputed incidents can be assigned")
     target_id=payload.telegram_id or actor.telegram_id
-    if target_id==incident.submitted_by_telegram_id:
-        raise HTTPException(409,"A report submitter cannot be assigned to review their own incident")
+    if target_id in {incident.submitted_by_telegram_id,incident.telegram_user_id}:
+        raise HTTPException(409,"A report submitter or reported account cannot be assigned to review this incident")
     if target_id!=actor.telegram_id and actor.role not in {"network_admin","senior_moderator","super_admin"}:
         raise HTTPException(403,"Only senior moderators or network admins can assign cases to other reviewers")
     staff_ids=settings.ids(settings.superadmin_ids)|settings.ids(settings.senior_moderator_ids)|settings.ids(settings.network_moderator_ids)
@@ -714,8 +714,12 @@ async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor)
     if not x: raise HTTPException(404,"Incident not found")
     if x.status in {IncidentStatus.revoked,IncidentStatus.approved,IncidentStatus.disputed}: raise HTTPException(409,"Use the dispute/revocation workflow for this record")
     new=IncidentStatus(payload.decision)
-    if not may_review_incident(x.submitted_by_telegram_id, actor.telegram_id):
-        raise HTTPException(403,"Submitters cannot review their own incidents")
+    if not may_review_incident(x.submitted_by_telegram_id, actor.telegram_id) or x.telegram_user_id==actor.telegram_id:
+        raise HTTPException(403,"Submitters and reported account holders cannot review their own incidents")
+    active_assignment=await db.scalar(select(IncidentAssignment).where(
+        IncidentAssignment.incident_id==x.id,IncidentAssignment.is_active.is_(True)))
+    if active_assignment and active_assignment.assigned_to_telegram_id!=actor.telegram_id and actor.role not in {"network_admin","senior_moderator","super_admin"}:
+        raise HTTPException(403,"This case is assigned to another moderator")
     if new==IncidentStatus.approved:
         n=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
         category_config=await db.get(CategoryDefinition,x.category)
@@ -775,8 +779,12 @@ async def resolve_dispute(reference:str,decision:str=Query(...,pattern="^(upheld
     require_network_moderator(actor)
     x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
     if not x: raise HTTPException(404,"Incident not found")
-    if not may_review_incident(x.submitted_by_telegram_id, actor.telegram_id):
-        raise HTTPException(403,"Submitters cannot resolve disputes on their own incidents")
+    if not may_review_incident(x.submitted_by_telegram_id, actor.telegram_id) or x.telegram_user_id==actor.telegram_id:
+        raise HTTPException(403,"Submitters and reported account holders cannot resolve disputes on their own incidents")
+    active_assignment=await db.scalar(select(IncidentAssignment).where(
+        IncidentAssignment.incident_id==x.id,IncidentAssignment.is_active.is_(True)))
+    if active_assignment and active_assignment.assigned_to_telegram_id!=actor.telegram_id and actor.role not in {"network_admin","senior_moderator","super_admin"}:
+        raise HTTPException(403,"This case is assigned to another moderator")
     if x.status!=IncidentStatus.disputed: raise HTTPException(409,"Incident is not disputed")
     old=x.status
     original_telegram_id=x.telegram_user_id
