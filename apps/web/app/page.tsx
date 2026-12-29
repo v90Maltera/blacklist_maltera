@@ -19,6 +19,7 @@ const DEFAULT_CATEGORIES = [
 ];
 type Category = {code:string;label:string;description:string;is_active:boolean;requires_evidence:boolean;sort_order:number};
 type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean};
+type CommunityMetric = {id:string;observed_accounts:number;active_admins:number;alerts_delivered:number;alerts_queued:number;alerts_failed:number};
 type RoleAssignment = {telegram_id:number;role:string;granted_by:number;created_at:string};
 type AuditRow = {actor:number|null;action:string;object_type:string;object_id:string;created_at:string};
 type Incident = {reference:string;telegram_id:number;category:string;status:string;description:string;public_summary?:string|null;evidence_count?:number;created_at:string};
@@ -33,6 +34,7 @@ export default function Home() {
   const [role,setRole]=useState('guest');
   const [stats,setStats]=useState<Stats|null>(null);
   const [communities,setCommunities]=useState<Community[]>([]);
+  const [communityMetrics,setCommunityMetrics]=useState<Record<string,CommunityMetric>>({});
   const [mine,setMine]=useState<Incident[]>([]);
   const [incidents,setIncidents]=useState<Incident[]>([]);
   const [incidentsHasMore,setIncidentsHasMore]=useState(false);
@@ -74,13 +76,15 @@ export default function Home() {
     if(!initData)return;
     if(!API_CONFIGURED){setError('API сервиса ещё не подключён. Панель будет доступна после настройки серверной части.');return;}
     const h=headers();
-    const [meRes,statsRes,communityRes,mineRes,categoryRes]=await Promise.all([
+    const [meRes,statsRes,communityRes,mineRes,categoryRes,communityOverviewRes]=await Promise.all([
       fetch(API+'/api/v1/me',{headers:h}),fetch(API+'/api/v1/overview',{headers:h}),
-      fetch(API+'/api/v1/my-communities',{headers:h}),fetch(API+'/api/v1/my-submissions',{headers:h}),fetch(API+'/api/v1/categories',{headers:h})
+      fetch(API+'/api/v1/my-communities',{headers:h}),fetch(API+'/api/v1/my-submissions',{headers:h}),fetch(API+'/api/v1/categories',{headers:h}),
+      fetch(API+'/api/v1/my-communities/overview',{headers:h})
     ]);
     if(!meRes.ok||!statsRes.ok)throw new Error('Не удалось подключиться к API');
     const me=await meRes.json();setRole(me.role);setStats(await statsRes.json());
     if(communityRes.ok)setCommunities(await communityRes.json());
+    if(communityOverviewRes.ok){const rows:CommunityMetric[]=await communityOverviewRes.json();setCommunityMetrics(Object.fromEntries(rows.map(row=>[row.id,row])))}else setCommunityMetrics({});
     if(mineRes.ok)setMine(await mineRes.json());
     if(categoryRes.ok){const rows:Category[]=await categoryRes.json();if(rows.length){setCategories(rows);if(!rows.some(x=>x.code===category&&x.is_active))setCategory(rows[0].code)}}
     if(me.role==='super_admin'){
@@ -318,6 +322,12 @@ export default function Home() {
       {communities.length?communities.map(c=><div className="community-card" key={c.id}>
         <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
         {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения владельцем BLACKLIST NETWORK.</p>:null}
+        {c.network_enabled&&communityMetrics[c.id]?<div className="community-metrics">
+          <div><small>Наблюдалось аккаунтов</small><b>{communityMetrics[c.id].observed_accounts}</b></div>
+          <div><small>Администраторов</small><b>{communityMetrics[c.id].active_admins}</b></div>
+          <div><small>Уведомлений доставлено</small><b>{communityMetrics[c.id].alerts_delivered}</b></div>
+          <div><small>В очереди / ошибки</small><b>{communityMetrics[c.id].alerts_queued} / {communityMetrics[c.id].alerts_failed}</b></div>
+        </div>:null}
         <div className="community-controls">
           {c.network_enabled?<><label><input type="checkbox" checked={c.observations_enabled} disabled={busy} onChange={e=>updateCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение аккаунтов</label>
           <label><input type="checkbox" checked={c.alerts_enabled} disabled={busy} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Новые предупреждения</label>
