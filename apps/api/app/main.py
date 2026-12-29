@@ -358,6 +358,44 @@ async def disconnect_community(community_id:uuid.UUID,actor:Actor=Depends(curren
     return {"disconnected":True,"community_id":str(community.id)}
 
 
+@app.get("/api/v1/network/communities")
+async def network_communities(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_admin(actor)
+    rows=(await db.scalars(select(Community).where(Community.is_active.is_(True)).order_by(
+        Community.created_at.desc()).limit(250))).all()
+    result=[]
+    for community in rows:
+        admins=(await db.scalars(select(CommunityAdmin.telegram_user_id).where(
+            CommunityAdmin.community_id==community.id,CommunityAdmin.is_active.is_(True)).order_by(
+            CommunityAdmin.telegram_user_id.asc()))).all()
+        observed=await db.scalar(select(func.count()).select_from(CommunityAccountObservation).where(
+            CommunityAccountObservation.community_id==community.id)) or 0
+        result.append({"id":str(community.id),"chat_id":community.telegram_chat_id,"title":community.title,
+            "username":community.username,"network_enabled":community.network_enabled,
+            "alerts_enabled":community.alerts_enabled,"observations_enabled":community.observations_enabled,
+            "admin_ids":admins,"observed_accounts":observed,"created_at":community.created_at})
+    return result
+
+
+@app.post("/api/v1/network/communities/{community_id}/settings")
+async def update_network_community(community_id:uuid.UUID,payload:CommunitySettings,
+    actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_admin(actor)
+    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)).with_for_update())
+    if not community:raise HTTPException(404,"Community not found")
+    changes=payload.model_dump(exclude_unset=True)
+    if not changes or any(value is None for value in changes.values()):
+        raise HTTPException(422,"At least one non-null community setting is required")
+    before={key:getattr(community,key) for key in changes}
+    for key,value in changes.items():setattr(community,key,value)
+    await audit(db,actor.telegram_id,"network.community_settings_updated","community",community.id,
+        {"before":before,"after":changes})
+    await db.commit()
+    return {"updated":True,"community_id":str(community.id),"settings":{
+        "network_enabled":community.network_enabled,"alerts_enabled":community.alerts_enabled,
+        "observations_enabled":community.observations_enabled}}
+
+
 @app.get("/api/v1/network/communities/pending")
 async def pending_communities(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     require_network_admin(actor)
