@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import re
 import secrets
 import uuid
 
@@ -21,7 +22,7 @@ from .storage import delete_evidence, get_evidence, put_evidence
 from .review_policy import may_review_incident, may_review_privacy_request
 from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
-    Base, Community, CommunityAdmin, CommunityAccountObservation, Incident,
+    Base, Community, CommunityAdmin, CommunityAccountObservation, AccountAlias, Incident,
     IncidentCategory, IncidentStatus, EvidenceMetadata, ReviewDecision,
     AlertDelivery, AuditEvent, RateLimitEvent, NetworkRoleAssignment, PrivacyRequest,
 )
@@ -84,7 +85,8 @@ async def delivery_event(db, incident_id, community_id, prefix):
     return prefix if count == 0 else f"{prefix}_{count + 1}"
 
 class Submission(BaseModel):
-    telegram_id: int = Field(gt=0)
+    telegram_id: int | None = Field(default=None, gt=0)
+    target_username: str | None = Field(default=None, min_length=5, max_length=32, pattern=r"^[A-Za-z][A-Za-z0-9_]{4,31}$")
     category: IncidentCategory
     description: str = Field(min_length=30, max_length=3000)
     acknowledgement: bool
@@ -112,6 +114,7 @@ class Observation(BaseModel):
     title: str = Field(max_length=255)
     username: str | None = Field(default=None, max_length=64)
     user_id: int = Field(gt=0)
+    user_username: str | None = Field(default=None, max_length=32)
     source: str = Field(default="telegram_update", max_length=32)
 
 @app.get("/health")
@@ -227,6 +230,14 @@ async def revoke_network_role(telegram_id:int,actor:Actor=Depends(current_actor)
 @app.post("/api/v1/submissions",status_code=201)
 async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: AsyncSession=Depends(db_session)):
     if not payload.acknowledgement: raise HTTPException(400,"Accuracy and evidence acknowledgement is required")
+    if bool(payload.telegram_id) == bool(payload.target_username):
+        raise HTTPException(422,"Provide exactly one of Telegram ID or username")
+    target_id = payload.telegram_id
+    if payload.target_username:
+        alias = await db.scalar(select(AccountAlias).where(AccountAlias.username == payload.target_username.lower()).order_by(AccountAlias.last_seen_at.desc()).limit(1))
+        if not alias:
+            raise HTTPException(409,"Username is not yet linked to a Telegram ID observed by the network. Submit the numeric ID or wait until the bot observes this account in a connected chat.")
+        target_id = alias.telegram_user_id
     community=await db.scalar(select(Community).where(Community.telegram_chat_id==payload.community_chat_id,
         Community.is_active.is_(True),Community.network_enabled.is_(True)))
     if not community: raise HTTPException(404,"Community is not connected")
@@ -235,8 +246,8 @@ async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: A
     if actor.role not in {"network_moderator","senior_moderator","super_admin"} and not admin:
         raise HTTPException(403,"Only registered community admins can submit incidents")
     await enforce_rate_limit(db,actor.telegram_id,"incident_submit",3,86400)
-    incident=Incident(public_ref="BN-"+secrets.token_hex(5).upper(),telegram_user_id=payload.telegram_id,
-        category=payload.category,description=payload.description,submitted_by_telegram_id=actor.telegram_id,
+    incident=Incident(public_ref="BN-"+secrets.token_hex(5).upper(),telegram_user_id=target_id,
+        target_username=payload.target_username.lower() if payload.target_username else None,category=payload.category,description=payload.description,submitted_by_telegram_id=actor.telegram_id,
         submitted_from_community_id=community.id,status=IncidentStatus.pending)
     db.add(incident); await db.flush()
     await audit(db,actor.telegram_id,"incident.submitted","incident",incident.id,{"community_id":str(community.id)})
@@ -264,6 +275,28 @@ async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=
     rows=(await db.scalars(q)).all()
     return [{"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category.value,
         "status":x.status.value,"description":x.description,"created_at":x.created_at} for x in rows]
+
+@app.get("/api/v1/lookup")
+async def lookup_identifier(identifier: str = Query(..., min_length=4, max_length=64), actor:Actor=Depends(current_actor), db:AsyncSession=Depends(db_session)):
+    value = identifier.strip().lstrip("@").lower()
+    if value.isdigit():
+        if not 4 <= len(value) <= 15: raise HTTPException(422,"Invalid Telegram ID")
+        telegram_id = int(value)
+        alias_seen = None
+    else:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{4,31}", value): raise HTTPException(422,"Invalid Telegram username")
+        alias = await db.scalar(select(AccountAlias).where(AccountAlias.username==value).order_by(AccountAlias.last_seen_at.desc()).limit(1))
+        if not alias:
+            await audit(db,actor.telegram_id,"account.lookup_unresolved","telegram_username",value,{"reason":"not_observed"}); await db.commit()
+            return {"telegram_id":None,"username":value,"matches":[],"resolved":False,"notice":"Username не встречался в подключённых сообществах. Для точной проверки используйте Telegram ID."}
+        telegram_id = alias.telegram_user_id
+        alias_seen = alias.last_seen_at
+    await enforce_rate_limit(db,actor.telegram_id,"account_lookup",20,60)
+    rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==telegram_id,
+        Incident.status.in_([IncidentStatus.approved,IncidentStatus.disputed])).order_by(Incident.created_at.desc()))).all()
+    await audit(db,actor.telegram_id,"account.lookup","telegram_account",telegram_id,{"matches":len(rows),"lookup_username":value if not value.isdigit() else None})
+    await db.commit()
+    return {"telegram_id":telegram_id,"username":None if value.isdigit() else value,"resolved":True,"alias_last_seen_at":alias_seen,"matches":[{"reference":x.public_ref,"category":x.category.value,"summary":x.public_summary,"status":x.status.value,"created_at":x.created_at} for x in rows],"notice":"Проверка выполнена по Telegram ID. Username — изменяемый псевдоним; связь основана на последнем наблюдении бота."}
 
 @app.get("/api/v1/incidents/{telegram_id}")
 async def lookup(telegram_id:int,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
@@ -553,6 +586,14 @@ async def observe(payload:Observation,x_internal_secret:str|None=Header(default=
         return {"recorded":False,"reason":"community_observation_disabled"}
     row=await db.scalar(select(CommunityAccountObservation).where(CommunityAccountObservation.community_id==community.id,
         CommunityAccountObservation.telegram_user_id==payload.user_id))
+    if payload.user_username:
+        normalized = payload.user_username.strip().lstrip("@").lower()
+        if re.fullmatch(r"[a-z][a-z0-9_]{4,31}", normalized):
+            alias = await db.scalar(select(AccountAlias).where(AccountAlias.username==normalized, AccountAlias.telegram_user_id==payload.user_id))
+            if alias:
+                alias.last_seen_at=datetime.now(timezone.utc); alias.source=payload.source
+            else:
+                db.add(AccountAlias(username=normalized,telegram_user_id=payload.user_id,source=payload.source))
     if row: row.last_seen_at=datetime.now(timezone.utc)
     else: db.add(CommunityAccountObservation(community_id=community.id,telegram_user_id=payload.user_id,source=payload.source))
     await db.commit(); return {"recorded":True}

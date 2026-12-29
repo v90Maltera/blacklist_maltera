@@ -161,13 +161,13 @@ export default function Home() {
 
   async function lookup(){
     setError('');setNotice('');setResult(null);
-    try{setResult(await request('/api/v1/incidents/'+id))}catch(e){setError(e instanceof Error?e.message:'Ошибка проверки')}
+    try{setResult(await request('/api/v1/lookup?identifier='+encodeURIComponent(id.trim().replace(/^@/,''))))}catch(e){setError(e instanceof Error?e.message:'Ошибка проверки')}
   }
   async function submitIncident(e:FormEvent){
     e.preventDefault();setBusy(true);setError('');setNotice('');
     try{
       const created=await request('/api/v1/submissions',{method:'POST',body:JSON.stringify({
-        telegram_id:Number(targetId),category,description,acknowledgement:true,community_chat_id:Number(communityId)
+        telegram_id:/^\d+$/.test(targetId)?Number(targetId):null,target_username:/^\d+$/.test(targetId)?null:targetId.replace(/^@/,''),category,description,acknowledgement:true,community_chat_id:Number(communityId)
       })});
       let evidenceMessage='';
       if(evidence){
@@ -283,8 +283,8 @@ export default function Home() {
   }
 
   return <main className="shell">
-    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>GLOBAL TELEGRAM TRUST SYSTEM</small></div></div><span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
-    <section className="hero"><div className="eyebrow">VIOLET PULSE · NETWORK CONSOLE</div><h1>Безопасность начинается<br/>с общей сети.</h1><p>Централизованные предупреждения для независимых Telegram-сообществ.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
+    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>CRYPT NETWORK · SECURITY DIVISION</small></div></div><span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
+    <section className="hero"><div className="eyebrow">CRYPT OF MALTERA · SECURITY DIVISION</div><h1>Тьма скрывает многое.<br/>Мы проверяем факты.</h1><p>Единая система проверки аккаунтов и предупреждений для Telegram-сообществ.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
     {error&&<div className="error">{error}</div>}{notice&&<div className="notice">{notice}</div>}
     <section className="stats">
       <article><Users/><small>Сообщества</small><b>{stats?.connected_communities??'—'}</b></article>
@@ -293,8 +293,8 @@ export default function Home() {
       <article><Activity/><small>В очереди</small><b>{stats?.queued_alerts??'—'}</b></article>
     </section>
 
-    <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка Telegram ID</h2><p>Поиск среди одобренных и оспариваемых записей сети.</p></div></div>
-      <div className="lookup"><input inputMode="numeric" placeholder="Введите Telegram ID" value={id} onChange={e=>setId(e.target.value.replace(/\D/g,''))}/><button disabled={!initData||!/^\d{4,15}$/.test(id)} onClick={lookup}><Search size={16}/> Проверить</button></div>
+    <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка аккаунта</h2><p>Поиск среди одобренных и оспариваемых записей сети.</p></div></div>
+      <div className="lookup"><input inputMode="numeric" placeholder="Введите Telegram ID или @username" value={id} onChange={e=>setId(e.target.value.replace(/\D/g,''))}/><button disabled={!initData||!/^\d{4,15}$/.test(id)} onClick={lookup}><Search size={16}/> Проверить аккаунт</button></div>
       {result&&<div className="result"><b>Найдено записей: {result.matches.length}</b>{result.matches.map((x:any)=><div className="match" key={x.reference}><span>{x.reference} · {x.category} · {x.status}</span><p>{x.summary||'Нет публичного описания.'}</p></div>)}<small>{result.notice}</small></div>}
     </section>
 
@@ -313,7 +313,7 @@ export default function Home() {
     <section className="panel"><div className="panel-title"><div><h2><FileText/> Мои заявки</h2><p>История обращений и возможность оспорить запись.</p></div><button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть':'Новая заявка'}</button></div>
       {showSubmit&&<form className="form-grid" onSubmit={submitIncident}>
         <label>Сообщество<select value={communityId} onChange={e=>setCommunityId(e.target.value)} required><option value="">Выберите группу</option>{communities.filter(c=>c.network_enabled).map(c=><option key={c.id} value={c.chat_id}>{c.title}</option>)}</select></label>
-        <label>Telegram ID аккаунта<input value={targetId} onChange={e=>setTargetId(e.target.value.replace(/\D/g,''))} inputMode="numeric" minLength={4} maxLength={15} required placeholder="Например, 123456789"/></label>
+        <label>Telegram ID или @username<input value={targetId} onChange={e=>setTargetId(e.target.value.trim().replace(/^@/,'@'))} minLength={4} maxLength={64} required placeholder="123456789 или @username"/></label>
         <label>Категория<select value={category} onChange={e=>setCategory(e.target.value)}>{CATEGORIES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
         <label className="wide">Описание инцидента<textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={30} maxLength={3000} required placeholder="Опишите проверяемые факты, контекст и обстоятельства (от 30 символов)."/></label>
         <label className="wide upload"> <Paperclip size={16}/> Доказательство (JPEG, PNG или PDF, до 12 МБ)<input type="file" accept="image/jpeg,image/png,image/pdf,application/pdf" onChange={e=>setEvidence(e.target.files?.[0]||null)}/></label>

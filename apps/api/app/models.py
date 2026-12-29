@@ -57,12 +57,23 @@ class CommunityAccountObservation(Base):
     source: Mapped[str] = mapped_column(String(32), default="telegram_update")
 
 
+class AccountAlias(Base):
+    __tablename__ = "account_aliases"
+    __table_args__ = (UniqueConstraint("username", "telegram_user_id", name="uq_account_alias_username_user"), Index("ix_account_alias_username_seen", "username", "last_seen_at"))
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    username: Mapped[str] = mapped_column(String(64), index=True)
+    telegram_user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    source: Mapped[str] = mapped_column(String(32), default="telegram_update")
+
+
 class Incident(Base):
     __tablename__ = "incidents"
     __table_args__ = (Index("ix_incident_lookup", "telegram_user_id", "status"),)
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     public_ref: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     telegram_user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    target_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     category: Mapped[IncidentCategory] = mapped_column(Enum(IncidentCategory, name="incident_category"))
     description: Mapped[str] = mapped_column(Text)
     public_summary: Mapped[str | None] = mapped_column(Text, nullable=True)

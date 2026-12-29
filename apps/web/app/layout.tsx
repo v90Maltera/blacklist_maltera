@@ -3,8 +3,8 @@ import Script from 'next/script';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'BLACKLIST NETWORK',
-  description: 'Private console for participating Telegram communities',
+  title: 'BLACKLIST NETWORK · Crypt of Maltera',
+  description: 'Crypt of Maltera — сеть проверки Telegram-аккаунтов и предупреждений сообществ.',
   robots: { index: false, follow: false, noarchive: true },
 };
 

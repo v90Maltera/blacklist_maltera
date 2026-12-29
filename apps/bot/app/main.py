@@ -46,7 +46,7 @@ async def main() -> None:
             return
         await register_chat(message.chat)
         await api("POST", "/internal/observations", json={"chat_id": message.chat.id, "title": message.chat.title or "Telegram community",
-            "username": message.chat.username, "user_id": message.from_user.id, "source": source})
+            "username": message.chat.username, "user_id": message.from_user.id, "user_username": message.from_user.username, "source": source})
 
     @dp.message(CommandStart())
     async def start(message: Message):
@@ -86,7 +86,7 @@ async def main() -> None:
             user = event.new_chat_member.user
             if not user.is_bot:
                 await api("POST", "/internal/observations", json={"chat_id": event.chat.id, "title": event.chat.title or "Telegram community",
-                    "username": event.chat.username, "user_id": user.id, "source": "chat_member_update"})
+                    "username": event.chat.username, "user_id": user.id, "user_username": user.username, "source": "chat_member_update"})
                 member_status = event.new_chat_member.status
                 await api("POST", "/internal/community-admins", params={"chat_id": event.chat.id, "user_id": user.id,
                     "is_admin": member_status in {"administrator", "creator"}})
