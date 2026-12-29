@@ -24,15 +24,16 @@ type NetworkCommunity = Community & {admin_ids:number[];observed_accounts:number
 type OwnerDelivery = {id:string;community_id:string;community_title:string;incident_reference:string;event_type:string;state:string;attempts:number;last_error?:string|null;created_at:string;delivered_at?:string|null};
 type RoleAssignment = {telegram_id:number;role:string;granted_by:number;created_at:string};
 type AuditRow = {actor:number|null;action:string;object_type:string;object_id:string;created_at:string};
-type Incident = {reference:string;telegram_id:number;category:string;status:string;description:string;public_summary?:string|null;evidence_count?:number;created_at:string};
+type Incident = {reference:string;telegram_id:number;category:string;status:string;description:string;public_summary?:string|null;evidence_count?:number;created_at:string;assigned_to_telegram_id?:number|null};
 type Evidence = {id:string;media_type:string;sha256:string;created_at?:string};
 type ReviewHistory = {moderator_telegram_id:number;previous_status:string;new_status:string;reason:string;created_at:string};
 type DeliveryHistory = {id:string;community_title:string;community_username?:string|null;event_type:string;state:string;attempts:number;last_error?:string|null;telegram_message_id?:number|null;created_at:string;delivered_at?:string|null};
-type Detail = Incident & {evidence:Evidence[];review_history:ReviewHistory[];delivery_history:DeliveryHistory[];delivery_history_total:number};
+type AssignmentHistory = {assigned_to_telegram_id:number;assigned_by_telegram_id:number;is_active:boolean;reason?:string|null;created_at:string};
+type Detail = Incident & {evidence:Evidence[];review_history:ReviewHistory[];delivery_history:DeliveryHistory[];delivery_history_total:number;assignments:AssignmentHistory[]};
 type Stats = {connected_communities:number;approved_accounts:number;pending_reviews:number;queued_alerts:number};
 type PrivacyRequestRow = {id:string;type:string;status:string;reason?:string|null;review_note?:string|null;created_at:string;reviewed_at?:string|null};
 type AccountIncident = {reference:string;category:string;status:string;summary?:string|null;created_at:string};
-type ModeratorOverview = {pending:number;under_review:number;disputed:number;my_decisions:number;my_approvals:number;my_rejections:number;privacy_requests_pending:number};
+type ModeratorOverview = {pending:number;under_review:number;disputed:number;my_decisions:number;my_approvals:number;my_rejections:number;my_assigned:number;unassigned:number;privacy_requests_pending:number};
 
 export default function Home() {
   const [initData,setInitData]=useState('');
@@ -48,6 +49,7 @@ export default function Home() {
   const [privacyReason,setPrivacyReason]=useState('');
   const [pendingPrivacyRequests,setPendingPrivacyRequests]=useState<any[]>([]);
   const [moderatorOverview,setModeratorOverview]=useState<ModeratorOverview|null>(null);
+  const [assignmentTarget,setAssignmentTarget]=useState('');
   const [mine,setMine]=useState<Incident[]>([]);
   const [incidents,setIncidents]=useState<Incident[]>([]);
   const [incidentsHasMore,setIncidentsHasMore]=useState(false);
@@ -331,6 +333,22 @@ export default function Home() {
     catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить файл')}
     finally{setBusy(false)}
   }
+  async function assignIncident(reference:string,targetTelegramId?:number){
+    if(targetTelegramId!==undefined&&(!Number.isSafeInteger(targetTelegramId)||targetTelegramId<=0)){setError('Укажи корректный Telegram ID модератора.');return}
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/incidents/'+reference+'/assign',{method:'POST',body:JSON.stringify(targetTelegramId?{telegram_id:targetTelegramId,reason:'Назначено старшим модератором'}:{reason:'Модератор взял дело в работу'})});
+      setAssignmentTarget('');setNotice('Ответственный модератор обновлён.');await loadData();await openIncident(reference)}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось назначить модератора')}
+    finally{setBusy(false)}
+  }
+  async function unassignIncident(reference:string){
+    if(!window.confirm('Снять назначение с этого дела?'))return;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/api/v1/incidents/'+reference+'/unassign',{method:'POST'});setNotice('Назначение снято.');await loadData();await openIncident(reference)}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось снять назначение')}
+    finally{setBusy(false)}
+  }
+
   async function openIncident(reference:string){
     setError('');
     try{const data=await request('/api/v1/incidents/'+reference+'/details');setSelected(data);setReviewReason('');setPublicSummary(data.public_summary||'')}
@@ -511,12 +529,20 @@ export default function Home() {
         <div><small>Мои решения</small><b>{moderatorOverview.my_decisions}</b></div>
         <div><small>Одобрено мной</small><b>{moderatorOverview.my_approvals}</b></div>
         <div><small>Отклонено мной</small><b>{moderatorOverview.my_rejections}</b></div>
+        <div><small>Назначено мне</small><b>{moderatorOverview.my_assigned}</b></div>
+        <div><small>Без ответственного</small><b>{moderatorOverview.unassigned}</b></div>
       </div>:null}
       <div className="moderation-tabs"><button className={moderationTab==='complaints'?'active':''} onClick={()=>{setModerationTab('complaints');setSelected(null);setIncidentStatusFilter('actionable')}}>Жалобы <span>{incidents.filter(x=>x.status!=='disputed'&&['pending','under_review'].includes(x.status)).length}</span></button><button className={moderationTab==='appeals'?'active':''} onClick={()=>{setModerationTab('appeals');setSelected(null);setIncidentStatusFilter('disputed')}}>Апелляции <span>{incidents.filter(x=>x.status==='disputed').length}</span></button></div>
       <div className="moderation-filters"><input aria-label="Поиск заявок" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Поиск по номеру, Telegram ID, категории или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">На доработке</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Отозваны</option></select><span>{filteredIncidents.length} из {incidents.length} загружено{incidentsHasMore?' · есть ещё':''}</span></div>
-      <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small><ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'Нет заявок по выбранным фильтрам.':'Очередь пуста.'}</p>}{incidentsHasMore&&<button className="queue-more" disabled={loadingMoreIncidents} onClick={loadMoreIncidents}>{loadingMoreIncidents?'Загрузка…':'Загрузить ещё 100'}</button>}</div>
+      <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small>{x.assigned_to_telegram_id?<small>Ответственный: {x.assigned_to_telegram_id}</small>:<small className="unassigned-label">Не назначено</small>}<ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'Нет заявок по выбранным фильтрам.':'Очередь пуста.'}</p>}{incidentsHasMore&&<button className="queue-more" disabled={loadingMoreIncidents} onClick={loadMoreIncidents}>{loadingMoreIncidents?'Загрузка…':'Загрузить ещё 100'}</button>}</div>
       {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{statusLabel(selected.status)}</span></div>
         <div className="detail-facts"><span>Telegram ID <b>{selected.telegram_id}</b></span><span>Категория <b>{categoryLabel(selected.category)}</b></span></div>
+        <div className="assignment-panel"><div><b>Ответственный модератор</b><small>{selected.assignments?.find(item=>item.is_active)?'Telegram ID '+selected.assignments.find(item=>item.is_active)?.assigned_to_telegram_id:'Дело пока не назначено'}</small></div>
+          <button className="small secondary" disabled={busy} onClick={()=>assignIncident(selected.reference)}>Взять в работу</button>
+          {['network_admin','senior_moderator','super_admin'].includes(role)?<div className="assignment-manager"><input inputMode="numeric" maxLength={15} placeholder="ID другого модератора" value={assignmentTarget} onChange={e=>setAssignmentTarget(e.target.value.replace(/\D/g,'').slice(0,15))}/><button className="small secondary" disabled={busy||!/\d{4,15}/.test(assignmentTarget)} onClick={()=>assignIncident(selected.reference,Number(assignmentTarget))}>Назначить</button></div>:null}
+          {selected.assignments?.some(item=>item.is_active)?<button className="small danger-outline" disabled={busy} onClick={()=>unassignIncident(selected.reference)}>Снять назначение</button>:null}
+        </div>
+        {selected.assignments?.length?<div className="assignment-history"><b>История назначений</b>{selected.assignments.map((item,index)=><small key={item.created_at+'-'+index}>ID {item.assigned_to_telegram_id} · {item.is_active?'текущее назначение':'завершено'} · {new Date(item.created_at).toLocaleString('ru-RU')}{item.reason?' · '+item.reason:''}</small>)}</div>:null}
         <h4>Описание заявителя</h4><p className="description">{selected.description}</p>
         <h4>История рассмотрения ({selected.review_history?.length||0})</h4>
         {selected.review_history?.length?selected.review_history.map((entry,index)=><div className="review-history-item" key={entry.created_at+'-'+index}><div><b>{statusLabel(entry.previous_status)} → {statusLabel(entry.new_status)}</b><small>{new Date(entry.created_at).toLocaleString('ru-RU')} · модератор {entry.moderator_telegram_id}</small></div><p>{entry.reason}</p></div>):<p className="empty">Ранее решений по этой заявке не было.</p>}
