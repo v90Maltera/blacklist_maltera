@@ -708,6 +708,9 @@ async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor)
     old=x.status; x.status=new
     db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,previous_status=old,new_status=new,reason=payload.reason))
     await audit(db,actor.telegram_id,"incident.reviewed","incident",x.id,{"from":old.value,"to":new.value})
+    active_assignments=(await db.scalars(select(IncidentAssignment).where(
+        IncidentAssignment.incident_id==x.id,IncidentAssignment.is_active.is_(True)).with_for_update())).all()
+    for assignment in active_assignments:assignment.is_active=False
     if new==IncidentStatus.approved:
         ids=(await db.scalars(select(CommunityAccountObservation.community_id).where(
             CommunityAccountObservation.telegram_user_id==x.telegram_user_id).distinct())).all()
@@ -737,6 +740,9 @@ async def appeal(reference:str,payload:Appeal,actor:Actor=Depends(current_actor)
     recipients=(await db.scalars(select(AlertDelivery.community_id).where(AlertDelivery.incident_id==x.id,
         AlertDelivery.state=="delivered").distinct())).all()
     for cid in recipients: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"disputed"),state="queued",telegram_user_id_snapshot=x.telegram_user_id))
+    active_assignments=(await db.scalars(select(IncidentAssignment).where(
+        IncidentAssignment.incident_id==x.id,IncidentAssignment.is_active.is_(True)).with_for_update())).all()
+    for assignment in active_assignments:assignment.is_active=False
     await audit(db,actor.telegram_id,"incident.appealed","incident",x.id)
     await db.commit()
     return {"reference":reference,"status":"disputed","corrections_queued":len(recipients)}
@@ -798,6 +804,9 @@ async def resolve_dispute(reference:str,decision:str=Query(...,pattern="^(upheld
     x.status=new
     db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,
         previous_status=old,new_status=new,reason="Dispute resolution: "+reason))
+    active_assignments=(await db.scalars(select(IncidentAssignment).where(
+        IncidentAssignment.incident_id==x.id,IncidentAssignment.is_active.is_(True)).with_for_update())).all()
+    for assignment in active_assignments:assignment.is_active=False
     await audit(db,actor.telegram_id,"incident.dispute_resolved","incident",x.id,
         {"decision":decision,"status":new.value,"evidence_metadata_removed":len(evidence_rows) if decision=="overturned" else 0})
     await db.commit()
