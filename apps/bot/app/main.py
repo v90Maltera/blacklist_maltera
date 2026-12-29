@@ -162,6 +162,7 @@ async def main() -> None:
                 base_url = ("https://" + hostname).rstrip("/") if hostname else ""
             webhook_path = os.getenv("WEBHOOK_PATH", "/telegram/webhook")
             webhook_secret = os.getenv("WEBHOOK_SECRET", "")
+            webhook_secret = webhook_secret.translate(str.maketrans({"+": "-", "/": "_"})).rstrip("=")
             host = os.getenv("WEBHOOK_HOST", "0.0.0.0")
             port = int(os.getenv("WEBHOOK_PORT", "8081"))
             if not base_url.startswith("https://"):
