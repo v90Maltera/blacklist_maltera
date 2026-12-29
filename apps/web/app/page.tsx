@@ -26,7 +26,7 @@ type Evidence = {id:string;media_type:string;sha256:string;created_at?:string};
 type ReviewHistory = {moderator_telegram_id:number;previous_status:string;new_status:string;reason:string;created_at:string};
 type DeliveryHistory = {id:string;community_title:string;community_username?:string|null;event_type:string;state:string;attempts:number;last_error?:string|null;telegram_message_id?:number|null;created_at:string;delivered_at?:string|null};
 type Detail = Incident & {evidence:Evidence[];review_history:ReviewHistory[];delivery_history:DeliveryHistory[];delivery_history_total:number};
-type Stats = {connected_communities:number;approved_incidents:number;pending_reviews:number;queued_alerts:number};
+type Stats = {connected_communities:number;approved_accounts:number;pending_reviews:number;queued_alerts:number};
 
 export default function Home() {
   const [initData,setInitData]=useState('');
@@ -299,10 +299,10 @@ export default function Home() {
     {error&&<div className="error">{error}</div>}{notice&&<div className="notice">{notice}</div>}
     <section className="stats stats-compact">
       <article><Users/><small>Сообщества</small><b>{stats?.connected_communities??'—'}</b></article>
-      <article><ShieldCheck/><small>Скамеров в базе</small><b>{stats?.approved_incidents??'—'}</b></article>
+      <article><ShieldCheck/><small>Скамеров в базе</small><b>{stats?.approved_accounts??'—'}</b></article>
     </section>
 
-    <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка аккаунта</h2><p>Поиск среди одобренных и оспариваемых записей сети.</p></div></div>
+    <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка аккаунта</h2><p>Поиск только по подтверждённой базе сети.</p></div></div>
       <div className="lookup"><input placeholder="Введите Telegram ID или @username" value={id} onChange={e=>setId(e.target.value.trim())}/><button disabled={!initData||!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(id.trim())} onClick={lookup}><Search size={16}/> Проверить аккаунт</button></div>
       {result&&<div className="result">{result.telegram_id&&<b>Проверенный Telegram ID: {result.telegram_id}</b>}<b>Найдено записей: {result.matches.length}</b>{!result.matches.length&&<p>Подтверждённых или оспариваемых записей не найдено.</p>}{result.matches.map((x:any)=><div className="match" key={x.reference}><span>{x.reference} · {x.category} · {x.status}</span><p>{x.summary||'Нет публичного описания.'}</p></div>)}<small>{result.notice}</small></div>}
     </section>
