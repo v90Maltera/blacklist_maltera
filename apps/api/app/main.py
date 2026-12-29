@@ -318,7 +318,7 @@ async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor)
     if new==IncidentStatus.approved:
         ids=(await db.scalars(select(CommunityAccountObservation.community_id).where(
             CommunityAccountObservation.telegram_user_id==x.telegram_user_id).distinct())).all()
-        for cid in ids: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"approved"),state="queued"))
+        for cid in ids: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"approved"),state="queued",telegram_user_id_snapshot=x.telegram_user_id))
     await db.commit()
     return {"reference":reference,"status":new.value}
 
@@ -336,7 +336,7 @@ async def appeal(reference:str,payload:Appeal,actor:Actor=Depends(current_actor)
         new_status=IncidentStatus.disputed,reason="Appeal: "+payload.reason))
     recipients=(await db.scalars(select(AlertDelivery.community_id).where(AlertDelivery.incident_id==x.id,
         AlertDelivery.state=="delivered").distinct())).all()
-    for cid in recipients: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"disputed"),state="queued"))
+    for cid in recipients: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"disputed"),state="queued",telegram_user_id_snapshot=x.telegram_user_id))
     await audit(db,actor.telegram_id,"incident.appealed","incident",x.id)
     await db.commit()
     return {"reference":reference,"status":"disputed","corrections_queued":len(recipients)}
@@ -364,7 +364,8 @@ async def resolve_dispute(reference:str,decision:str=Query(...,pattern="^(upheld
         if not x.public_summary: raise HTTPException(409,"The incident has no approved public summary")
         for cid in recipients:
             db.add(AlertDelivery(incident_id=x.id,community_id=cid,
-                event_type=await delivery_event(db,x.id,cid,"upheld"),state="queued"))
+                event_type=await delivery_event(db,x.id,cid,"upheld"),state="queued",
+                telegram_user_id_snapshot=original_telegram_id))
     else:
         # Remove only this successfully appealed incident's evidence. If storage is
         # temporarily unavailable, leave the incident disputed and retryable.
@@ -413,7 +414,7 @@ async def revoke(reference:str,reason:str=Query(...,min_length=10),actor:Actor=D
     old=x.status; x.status=IncidentStatus.revoked
     db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,previous_status=old,new_status=x.status,reason=reason))
     recipients=(await db.scalars(select(AlertDelivery.community_id).where(AlertDelivery.incident_id==x.id,AlertDelivery.state=="delivered").distinct())).all()
-    for cid in recipients: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"revoked"),state="queued"))
+    for cid in recipients: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"revoked"),state="queued",telegram_user_id_snapshot=x.telegram_user_id))
     await audit(db,actor.telegram_id,"incident.revoked","incident",x.id)
     await db.commit()
     return {"status":"revoked","corrections_queued":len(recipients)}
@@ -564,7 +565,8 @@ async def internal_lookup(telegram_id:int,chat_id:int,x_internal_secret:str|None
             AlertDelivery.community_id==community.id,AlertDelivery.event_type.like("approved_join%")))
         if existing: continue
         db.add(AlertDelivery(incident_id=incident.id,community_id=community.id,
-            event_type=await delivery_event(db,incident.id,community.id,"approved_join"),state="queued"))
+            event_type=await delivery_event(db,incident.id,community.id,"approved_join"),state="queued",
+            telegram_user_id_snapshot=telegram_id))
         queued+=1
     await audit(db,None,"account.join_lookup","community",community.id,{"matches":len(rows),"telegram_id":telegram_id})
     await db.commit()
@@ -595,7 +597,27 @@ async def alert_result(delivery_id:uuid.UUID,success:bool,message_id:int|None=No
     if not x: raise HTTPException(404,"Delivery not found")
     x.attempts+=1; x.locked_at=None
     x.state="delivered" if success else ("failed" if x.attempts>=5 else "queued")
-    if success and x.event_type.startswith("revoked"):
+    if success:
+        incident=await db.get(Incident,x.incident_id)
+        if incident:
+            event_matches=(
+                (x.event_type.startswith("approved") and incident.status==IncidentStatus.approved)
+                or (x.event_type.startswith("disputed") and incident.status==IncidentStatus.disputed)
+                or (x.event_type.startswith("upheld") and incident.status==IncidentStatus.approved)
+                or (x.event_type.startswith("revoked") and incident.status==IncidentStatus.revoked)
+            )
+            if not event_matches:
+                correction=("upheld" if incident.status==IncidentStatus.approved else
+                    "disputed" if incident.status==IncidentStatus.disputed else
+                    "revoked" if incident.status==IncidentStatus.revoked else None)
+                target_id=x.telegram_user_id_snapshot
+                if target_id is None and incident.telegram_user_id>0:
+                    target_id=incident.telegram_user_id
+                if correction and target_id is not None:
+                    db.add(AlertDelivery(incident_id=x.incident_id,community_id=x.community_id,
+                        event_type=await delivery_event(db,x.incident_id,x.community_id,correction),
+                        state="queued",telegram_user_id_snapshot=target_id))
+        # The ID is needed only until this particular Telegram delivery is acknowledged.
         x.telegram_user_id_snapshot=None
     x.telegram_message_id=message_id if success else None
     x.last_error=None if success else (error or "Telegram delivery failed")[:1000]
