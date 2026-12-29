@@ -66,3 +66,11 @@ Before approval, confirm:
 7. The decision and reason are recorded.
 
 When in doubt, do not activate an alert. Request clarification, reject the submission or escalate for independent review.
+
+## 10. Scoped removal after a successful appeal
+
+- An appeal is successful only when the dispute outcome is recorded as `overturned` and the corresponding incident is revoked. A decision of `upheld` means the original incident remains in force.
+- If the same Telegram account appears in several complaints, a successful appeal applies only to the specific incident that was appealed. Do not bulk-delete, merge or suppress the account's other incidents.
+- The appealed incident must be excluded from active account lookup and future alerting. Its identifying/report content and attached evidence are the removal scope; unrelated incident content and evidence remain untouched.
+- Preserve the appeal outcome, moderator decision, audit trail and delivery/correction history needed to demonstrate review and correction. Do not erase records belonging to other submitters.
+- Approval of a privacy request is not proof that the removal operation completed. Record execution separately, make it idempotent, and retain a retryable state if private evidence storage cannot be cleaned up.
