@@ -513,15 +513,22 @@ async def community_reconnected(chat_id:int,x_internal_secret:str|None=Header(de
         AlertDelivery.event_type.not_like("approved%"),
         AlertDelivery.state.in_(["failed","cancelled"])
     ))).all()
+    from .delivery_policy import should_cancel_delivery
+    requeued=0
     for row in rows:
+        incident=await db.get(Incident,row.incident_id)
+        if should_cancel_delivery(row.event_type,community,incident):
+            row.telegram_user_id_snapshot=None
+            continue
         row.state="queued"
         row.attempts=0
         row.locked_at=None
         row.last_error=None
+        requeued+=1
     await audit(db,None,"community.reconnected","community",community.id,
-        {"correction_deliveries_requeued":len(rows)})
+        {"correction_deliveries_requeued":requeued})
     await db.commit()
-    return {"reconnected":True,"correction_deliveries_requeued":len(rows)}
+    return {"reconnected":True,"correction_deliveries_requeued":requeued}
 
 @app.post("/internal/community-admins")
 async def sync_admin(chat_id:int,user_id:int,is_admin:bool=True,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
