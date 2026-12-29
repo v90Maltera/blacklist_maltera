@@ -110,7 +110,7 @@ class CommunitySettings(BaseModel):
     observations_enabled: bool | None = None
 
 class CommunityAdminChange(BaseModel):
-    telegram_id: int = Field(gt=0)
+    telegram_id: int = Field(gt=0, le=999999999999999)
 
 class Observation(BaseModel):
     chat_id: int
@@ -224,7 +224,7 @@ async def my_communities(actor: Actor = Depends(current_actor), db: AsyncSession
 @app.post("/api/v1/my-communities/{community_id}/admins", status_code=201)
 async def add_community_admin(community_id:uuid.UUID,payload:CommunityAdminChange,
     actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
-    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)))
+    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)).with_for_update())
     if not community: raise HTTPException(404,"Community not found")
     membership=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
@@ -241,7 +241,7 @@ async def add_community_admin(community_id:uuid.UUID,payload:CommunityAdminChang
 @app.delete("/api/v1/my-communities/{community_id}/admins/{telegram_id}")
 async def remove_community_admin(community_id:uuid.UUID,telegram_id:int,
     actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
-    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)))
+    community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)).with_for_update())
     if not community: raise HTTPException(404,"Community not found")
     membership=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
