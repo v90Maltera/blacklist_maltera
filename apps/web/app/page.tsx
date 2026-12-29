@@ -98,7 +98,16 @@ export default function Home() {
       fetch(API+'/api/v1/my-communities',{headers:h}),fetch(API+'/api/v1/my-submissions',{headers:h}),fetch(API+'/api/v1/categories',{headers:h}),
       fetch(API+'/api/v1/my-communities/overview',{headers:h}),fetch(API+'/api/v1/privacy/requests',{headers:h}),fetch(API+'/api/v1/my-account/incidents',{headers:h}),fetch(API+'/api/v1/my-communities/deliveries?limit=100',{headers:h})
     ]);
-    if(!meRes.ok||!statsRes.ok)throw new Error('Не удалось подключиться к API');
+    if(!meRes.ok){
+      let detail='';
+      try{const payload=await meRes.json();detail=typeof payload.detail==='string'?payload.detail:''}catch{}
+      if(meRes.status===503&&detail.toLowerCase().includes('not configured'))throw new Error('На API не настроен Telegram BOT_TOKEN. Нужно проверить переменную в Render → blacklist-network-api.');
+      if(meRes.status===401&&detail.toLowerCase().includes('expired'))throw new Error('Данные Telegram устарели. Закройте Mini App полностью и откройте его заново через бота.');
+      if(meRes.status===401&&detail.toLowerCase().includes('signature mismatch'))throw new Error('Telegram отклонил подпись входа. BOT_TOKEN в API не совпадает с ботом либо настроен неверно.');
+      if(meRes.status===401)throw new Error('Telegram не авторизовал вход (401). Откройте Mini App заново через кнопку бота; если ошибка останется, нужно сверить BOT_TOKEN API и бота.');
+      throw new Error(`Ошибка авторизации API (${meRes.status}).`);
+    }
+    if(!statsRes.ok)throw new Error(`API доступен, но статистика не загрузилась (${statsRes.status}).`);
     const me=await meRes.json();setRole(me.role);setMyTelegramId(Number(me.telegram_id)||null);setStats(await statsRes.json());
     if(communityRes.ok)setCommunities(await communityRes.json());
     if(communityOverviewRes.ok){const rows:CommunityMetric[]=await communityOverviewRes.json();setCommunityMetrics(Object.fromEntries(rows.map(row=>[row.id,row])))}else setCommunityMetrics({});
