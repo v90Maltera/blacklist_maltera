@@ -135,3 +135,11 @@ This roadmap defines the product surfaces for four distinct audiences. It is a p
 - When Vercel deployment limits are exhausted, continue code and documentation work without repeatedly attempting deployments.
 - Before enabling real public submissions, close the external production-readiness gates in `docs/PRODUCTION_READINESS.md`.
 - Do not describe a feature as live until its deployment and behavior have been verified.
+
+
+## Implemented while preparing the next release
+
+- [x] Added aggregate-only community owner analytics: observed account count, active community-admin count, delivered/queued/failed alert totals. The API returns metrics only for communities where the requesting Telegram account is an active community admin; it does not expose member IDs or evidence.
+- [x] Added owner dashboard metric cards for those aggregates.
+- [x] Enforced evidence attachment policy server-side: up to six image/PDF files OR one video, never a mixture. This is enforced even when evidence is added later from the report history.
+- [ ] Deploy and verify these changes after the Vercel deployment quota resets; API deployment must also be checked before considering the owner analytics live.
