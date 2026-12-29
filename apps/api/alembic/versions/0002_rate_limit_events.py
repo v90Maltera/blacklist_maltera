@@ -1,13 +1,14 @@
 """Persisted abuse throttling buckets.
 
-The initial migration creates current metadata on a fresh install. The
-conditional check also supports installations that already applied 0001.
+The initial migration builds from current ORM metadata on a fresh install.
+This conditional migration also supports installations that already applied
+0001 and the preceding appeal-redaction migration.
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = "0002_rate_limit_events"
-down_revision = "0001_initial"
+down_revision = "0002_appeal_redaction_delivery_snapshot"
 branch_labels = None
 depends_on = None
 

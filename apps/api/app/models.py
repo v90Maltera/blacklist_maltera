@@ -57,13 +57,37 @@ class CommunityAccountObservation(Base):
     source: Mapped[str] = mapped_column(String(32), default="telegram_update")
 
 
+class AccountAlias(Base):
+    __tablename__ = "account_aliases"
+    __table_args__ = (UniqueConstraint("username", "telegram_user_id", name="uq_account_alias_username_user"), Index("ix_account_alias_username_seen", "username", "last_seen_at"))
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    username: Mapped[str] = mapped_column(String(64), index=True)
+    telegram_user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    source: Mapped[str] = mapped_column(String(32), default="telegram_update")
+
+
+class CategoryDefinition(Base):
+    __tablename__ = "category_definitions"
+    code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    label: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    requires_evidence: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    sort_order: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
+    created_by_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class Incident(Base):
     __tablename__ = "incidents"
     __table_args__ = (Index("ix_incident_lookup", "telegram_user_id", "status"),)
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     public_ref: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     telegram_user_id: Mapped[int] = mapped_column(BigInteger, index=True)
-    category: Mapped[IncidentCategory] = mapped_column(Enum(IncidentCategory, name="incident_category"))
+    target_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    category: Mapped[str] = mapped_column(String(64))
     description: Mapped[str] = mapped_column(Text)
     public_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[IncidentStatus] = mapped_column(Enum(IncidentStatus, name="incident_status"), default=IncidentStatus.pending, index=True)
@@ -105,6 +129,7 @@ class AlertDelivery(Base):
     incident_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("incidents.id", ondelete="RESTRICT"), index=True)
     community_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("communities.id", ondelete="CASCADE"), index=True)
     event_type: Mapped[str] = mapped_column(String(32))
+    telegram_user_id_snapshot: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     state: Mapped[str] = mapped_column(String(24), default="queued")
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)

@@ -12,13 +12,15 @@ This checklist distinguishes repository work from activities that require an ope
 - [x] Moderator decision/correction standard: `docs/MODERATION_POLICY.md`.
 - [x] Security incident response runbook: `docs/INCIDENT_RESPONSE.md`.
 - [x] Example Caddy TLS reverse proxy configuration: `ops/Caddyfile.example`.
+- [x] Successful-appeal incident-scoped evidence deletion and content redaction with preserved audit/correction history; see `docs/MODERATION_POLICY.md`.
 
 ## Operator actions still required
 
 - [ ] Choose the legal operator/controller and fill every required placeholder in the privacy notice and terms.
 - [ ] Obtain independent legal review for operating jurisdictions, lawful bases, rights handling, cross-border transfers, age restrictions, terms, liability and retention.
 - [ ] Approve a data-retention and deletion/anonymization policy, including approved incidents, evidence, correction obligations, audit trails, legal holds and backups.
-- [ ] Implement and verify deletion execution only after the approved policy defines exactly what can be erased, anonymized or retained. Current approval is not erasure.
+- [ ] Define, legally review and implement any broader generic privacy-request deletion/anonymization workflow; its current approval records a decision only and does not erase account-wide data.
+- [ ] Verify the successful-appeal redaction and evidence-cleanup path in staging, including retry after storage failure and delivery-snapshot clearing after Telegram acknowledgement.
 - [ ] Provision a dedicated staging host and DNS records; install Docker Compose and Caddy; use `ops/Caddyfile.example` after replacing domains and matching `WEBHOOK_PATH`.
 - [ ] Configure TLS, firewall, host/disk encryption, monitoring, backups and secret management.
 - [ ] Create a private external S3-compatible bucket, dedicated credential and lifecycle policy; validate provider semantics.

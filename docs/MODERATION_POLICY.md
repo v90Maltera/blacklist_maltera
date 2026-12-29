@@ -48,7 +48,7 @@ Evidence is private and accessible only to authorized central reviewers and oper
 
 ## 7. Privacy and retention
 
-Collect the minimum necessary information. Use the configured retention schedule only as an interim engineering default until a legally reviewed schedule is approved. Do not promise deletion merely because a request was approved; the current workflow records the decision but does not execute erasure. Escalate deletion, legal-hold and backup questions to the designated privacy owner.
+Collect the minimum necessary information. Use the configured retention schedule only as an interim engineering default until a legally reviewed schedule is approved. Do not promise account-wide deletion merely because a generic privacy request was approved; that workflow records the decision but does not execute erasure. The separate successful-appeal process performs only the incident-scoped redaction described in section 10. Escalate deletion, legal-hold and backup questions to the designated privacy owner.
 
 ## 8. Moderator conduct and escalation
 
@@ -66,3 +66,13 @@ Before approval, confirm:
 7. The decision and reason are recorded.
 
 When in doubt, do not activate an alert. Request clarification, reject the submission or escalate for independent review.
+
+## 10. Scoped removal after a successful appeal
+
+- An appeal is successful only when the dispute outcome is recorded as `overturned` and the corresponding incident is revoked. A decision of `upheld` means the original incident remains in force.
+- If the same Telegram account appears in several complaints, a successful appeal applies only to the specific incident that was appealed. Do not bulk-delete, merge or suppress the account's other incidents.
+- The API implements this scope when a network moderator resolves the appeal as `overturned`: it deletes the incident's evidence objects and metadata, sets the incident's target Telegram ID to `0`, changes the category to `other`, clears the public summary, and redacts the report description and stored appeal text. The incident remains revoked as a non-identifying audit record.
+- Only that incident is changed. Other complaints for the same Telegram account, their evidence, and records belonging to other submitters remain untouched.
+- Correction notices are queued for communities that received the original approved alert. The original Telegram ID is held only in each pending correction delivery snapshot and is cleared after successful Telegram acknowledgement.
+- If evidence storage cleanup fails, resolution returns a retryable service error before committing the database transaction. Already-removed objects are treated as missing on retry.
+- A generic privacy-request approval remains separate and is not proof that account-wide deletion or any other removal operation completed.
