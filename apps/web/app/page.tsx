@@ -240,7 +240,7 @@ export default function Home() {
   }
   async function addCommunityAdmin(c:Community){
     const raw=(communityAdminInputs[c.id]||'').trim();
-    if(!/^\\d{4,15}$/.test(raw)){setError('Введи числовой Telegram ID от 4 до 15 цифр.');return}
+    if(!/^\d{4,15}$/.test(raw)){setError('Введи числовой Telegram ID от 4 до 15 цифр.');return}
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/admins',{method:'POST',body:JSON.stringify({telegram_id:Number(raw)})});
       setCommunityAdminInputs(v=>({...v,[c.id]:''}));setNotice('Администратор сообщества добавлен.');await loadData()}
@@ -333,7 +333,7 @@ export default function Home() {
   }
   async function findAppealRecords(){
     setAppealLookupBusy(true);setError('');setNotice('');setAppealLookupResult(null);
-    try{const value=appealIdentifier.trim();if(!/^(?:\\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(value))throw new Error('Укажи корректный Telegram ID или @username.');
+    try{const value=appealIdentifier.trim();if(!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(value))throw new Error('Укажи корректный Telegram ID или @username.');
       const data=await request('/api/v1/lookup?identifier='+encodeURIComponent(value.replace(/^@/,'')));
       setAppealLookupResult(data);
       if(!data.matches?.length)setNotice('По этому аккаунту нет записей, доступных для апелляции.');
@@ -397,7 +397,7 @@ export default function Home() {
         </div>:null}
         {c.network_enabled?<div className="community-admins"><div><b>Администраторы сообщества</b><small>Управление доступом к настройкам этой группы.</small></div>
           <div className="community-admin-list">{(c.admin_ids||[]).map(adminId=><span key={adminId}>ID {adminId}{adminId!==Number((window.Telegram?.WebApp as any)?.initDataUnsafe?.user?.id)?<button type="button" disabled={busy||(c.admin_ids||[]).length<=1} onClick={()=>removeCommunityAdmin(c,adminId)} aria-label={'Снять права '+adminId}>×</button>:<small>Вы</small>}</span>)}</div>
-          <div className="community-admin-add"><input inputMode="numeric" placeholder="Telegram ID нового администратора" value={communityAdminInputs[c.id]||''} onChange={e=>setCommunityAdminInputs(v=>({...v,[c.id]:e.target.value.replace(/\\D/g,'').slice(0,15)}))}/><button type="button" disabled={busy||!(communityAdminInputs[c.id]||'').trim()} onClick={()=>addCommunityAdmin(c)}>Добавить</button></div>
+          <div className="community-admin-add"><input inputMode="numeric" placeholder="Telegram ID нового администратора" value={communityAdminInputs[c.id]||''} onChange={e=>setCommunityAdminInputs(v=>({...v,[c.id]:e.target.value.replace(/\D/g,'').slice(0,15)}))}/><button type="button" disabled={busy||!(communityAdminInputs[c.id]||'').trim()} onClick={()=>addCommunityAdmin(c)}>Добавить</button></div>
         </div>:null}
         <div className="community-controls">
           {c.network_enabled?<><label><input type="checkbox" checked={c.observations_enabled} disabled={busy} onChange={e=>updateCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение аккаунтов</label>
