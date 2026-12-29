@@ -375,6 +375,7 @@ async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=
 @app.get("/api/v1/lookup")
 async def lookup_identifier(identifier: str = Query(..., min_length=4, max_length=64), actor:Actor=Depends(current_actor), db:AsyncSession=Depends(db_session)):
     value = identifier.strip().lstrip("@").lower()
+    await enforce_rate_limit(db,actor.telegram_id,"account_lookup",20,60)
     if value.isdigit():
         if not 4 <= len(value) <= 15: raise HTTPException(422,"Invalid Telegram ID")
         telegram_id = int(value)
@@ -387,7 +388,6 @@ async def lookup_identifier(identifier: str = Query(..., min_length=4, max_lengt
             return {"telegram_id":None,"username":value,"matches":[],"resolved":False,"notice":"Username не встречался в подключённых сообществах. Для точной проверки используйте Telegram ID."}
         telegram_id = alias.telegram_user_id
         alias_seen = alias.last_seen_at
-    await enforce_rate_limit(db,actor.telegram_id,"account_lookup",20,60)
     rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==telegram_id,
         Incident.status == IncidentStatus.approved).order_by(Incident.created_at.desc()))).all()
     await audit(db,actor.telegram_id,"account.lookup","telegram_account",telegram_id,{"matches":len(rows),"lookup_username":value if not value.isdigit() else None})
