@@ -125,6 +125,7 @@ export default function Home() {
     new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
 
   async function request(url:string,options:RequestInit={}){
+    if(!API_CONFIGURED)throw new Error('API сервиса ещё не подключён. Операции станут доступны после настройки серверной части.');
     const r=await fetch(API+url,{...options,headers:{...headers(options.headers as Record<string,string>||{}),...(options.body instanceof FormData?{}:{'Content-Type':'application/json'})}});
     const data=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(data.detail||'Запрос не выполнен');
