@@ -182,3 +182,7 @@ These changes are committed to `feature/staging-deploy`. They are repository cha
 - [x] Assignment enforcement is server-side: ordinary moderators cannot take over another moderator's assigned case, and only the assigned moderator or senior/network administrators can complete it.
 - [x] The reporter and the reported Telegram account are both barred from reviewing or resolving their own case.
 - [x] Category preferences are checked again at delivery time, so a queued alert is cancelled if a community disables that category before it is sent.
+
+
+- [x] Hardened the frozen initial migration: it now builds and drops the exact pre-incremental schema without private SQLAlchemy column-collection mutation, and excludes tables/columns introduced by later revisions.
+- [x] Allowed network administrators to submit staff appeals through the same controlled appeal workflow as other network moderators.
