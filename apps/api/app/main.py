@@ -90,7 +90,7 @@ class Submission(BaseModel):
     category: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_]{1,63}$")
     description: str = Field(min_length=30, max_length=3000)
     acknowledgement: bool
-    community_chat_id: int
+    community_chat_id: int | None = None
 
 class Review(BaseModel):
     decision: str = Field(pattern="^(approved|rejected|under_review)$")
@@ -332,19 +332,21 @@ async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: A
         if not alias:
             raise HTTPException(409,"Username is not yet linked to a Telegram ID observed by the network. Submit the numeric ID or wait until the bot observes this account in a connected chat.")
         target_id = alias.telegram_user_id
-    community=await db.scalar(select(Community).where(Community.telegram_chat_id==payload.community_chat_id,
-        Community.is_active.is_(True),Community.network_enabled.is_(True)))
-    if not community: raise HTTPException(404,"Community is not connected")
-    admin=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
-        CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
-    if actor.role not in {"network_moderator","senior_moderator","super_admin"} and not admin:
-        raise HTTPException(403,"Only registered community admins can submit incidents")
+    community=None
+    if payload.community_chat_id is not None:
+        community=await db.scalar(select(Community).where(Community.telegram_chat_id==payload.community_chat_id,
+            Community.is_active.is_(True),Community.network_enabled.is_(True)))
+        if not community: raise HTTPException(404,"Community is not connected")
+        admin=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
+            CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
+        if actor.role not in {"network_moderator","senior_moderator","super_admin"} and not admin:
+            raise HTTPException(403,"Only registered community admins can submit incidents")
     await enforce_rate_limit(db,actor.telegram_id,"incident_submit",3,86400)
     incident=Incident(public_ref="BN-"+secrets.token_hex(5).upper(),telegram_user_id=target_id,
         target_username=payload.target_username.lower() if payload.target_username else None,category=payload.category,description=payload.description,submitted_by_telegram_id=actor.telegram_id,
-        submitted_from_community_id=community.id,status=IncidentStatus.pending)
+        submitted_from_community_id=community.id if community else None,status=IncidentStatus.pending)
     db.add(incident); await db.flush()
-    await audit(db,actor.telegram_id,"incident.submitted","incident",incident.id,{"community_id":str(community.id)})
+    await audit(db,actor.telegram_id,"incident.submitted","incident",incident.id,{"community_id":str(community.id) if community else None})
     await db.commit()
     return {"reference":incident.public_ref,"status":incident.status.value}
 
