@@ -38,6 +38,7 @@ type ModeratorOverview = {pending:number;under_review:number;disputed:number;my_
 export default function Home() {
   const [initData,setInitData]=useState('');
   const [role,setRole]=useState('guest');
+  const [myTelegramId,setMyTelegramId]=useState<number|null>(null);
   const [stats,setStats]=useState<Stats|null>(null);
   const [communities,setCommunities]=useState<Community[]>([]);
   const [communityMetrics,setCommunityMetrics]=useState<Record<string,CommunityMetric>>({});
@@ -98,7 +99,7 @@ export default function Home() {
       fetch(API+'/api/v1/my-communities/overview',{headers:h}),fetch(API+'/api/v1/privacy/requests',{headers:h}),fetch(API+'/api/v1/my-account/incidents',{headers:h}),fetch(API+'/api/v1/my-communities/deliveries?limit=100',{headers:h})
     ]);
     if(!meRes.ok||!statsRes.ok)throw new Error('Не удалось подключиться к API');
-    const me=await meRes.json();setRole(me.role);setStats(await statsRes.json());
+    const me=await meRes.json();setRole(me.role);setMyTelegramId(Number(me.telegram_id)||null);setStats(await statsRes.json());
     if(communityRes.ok)setCommunities(await communityRes.json());
     if(communityOverviewRes.ok){const rows:CommunityMetric[]=await communityOverviewRes.json();setCommunityMetrics(Object.fromEntries(rows.map(row=>[row.id,row])))}else setCommunityMetrics({});
     if(mineRes.ok)setMine(await mineRes.json());
@@ -161,7 +162,7 @@ export default function Home() {
     const statusMatch=tabMatch&&(incidentStatusFilter==='all'||
       (incidentStatusFilter==='actionable'?['pending','under_review'].includes(item.status):item.status===incidentStatusFilter));
     const assignmentMatch=incidentAssignmentFilter==='all'||
-      (incidentAssignmentFilter==='mine'&&item.assigned_to_telegram_id===telegramId)||
+      (incidentAssignmentFilter==='mine'&&item.assigned_to_telegram_id===myTelegramId)||
       (incidentAssignmentFilter==='unassigned'&&!item.assigned_to_telegram_id);
     const query=incidentSearch.trim().toLowerCase();
     const searchMatch=!query||[item.reference,String(item.telegram_id),item.category,categoryLabel(item.category),item.description].some(value=>value.toLowerCase().includes(query));
