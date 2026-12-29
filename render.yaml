@@ -41,11 +41,8 @@ services:
           type: web
           name: blacklist-network-api
           envVarKey: BOT_INTERNAL_SECRET
-      - key: API_HOST
-        fromService:
-          type: web
-          name: blacklist-network-api
-          property: hostport
+      - key: API_URL
+        value: https://blacklist-network-api.onrender.com
       - key: BOT_MODE
         value: webhook
       - key: WEBHOOK_HOSTNAME
