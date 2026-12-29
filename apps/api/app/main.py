@@ -3,11 +3,13 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
 import asyncio
 import hashlib
+import json
 import logging
 import os
 import re
 import secrets
 import uuid
+from urllib.request import Request, urlopen
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
@@ -942,6 +944,33 @@ async def evidence_get(evidence_id:uuid.UUID,actor:Actor=Depends(current_actor),
     return Response(content=payload,media_type="application/octet-stream",
         headers={"Content-Disposition":f'attachment; filename="evidence-{evidence_id}.bin"',
             "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
+
+@app.get("/internal/bot-identity")
+async def internal_bot_identity(x_internal_secret:str|None=Header(default=None)):
+    """Return the Telegram bot ID configured on the API, never its token."""
+    check_internal(x_internal_secret)
+    if not settings.bot_token:
+        raise HTTPException(503, "API Telegram bot credential is not configured")
+
+    def fetch_bot_id():
+        request = Request(
+            f"https://api.telegram.org/bot{settings.bot_token}/getMe",
+            headers={"Accept": "application/json"},
+        )
+        try:
+            with urlopen(request, timeout=8) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except Exception:
+            raise HTTPException(503, "API Telegram bot credential could not be verified") from None
+        if not payload.get("ok") or not isinstance(payload.get("result"), dict):
+            raise HTTPException(503, "API Telegram bot credential could not be verified")
+        return payload["result"].get("id")
+
+    bot_id = await asyncio.to_thread(fetch_bot_id)
+    if not isinstance(bot_id, int):
+        raise HTTPException(503, "Telegram did not return a valid bot identity")
+    return {"telegram_bot_id": bot_id}
+
 
 @app.post("/internal/communities",status_code=202)
 async def register_community(chat_id:int,title:str,username:str|None=None,x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
