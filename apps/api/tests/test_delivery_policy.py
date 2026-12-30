@@ -10,8 +10,8 @@ def community(**overrides):
     return SimpleNamespace(**values)
 
 
-def incident(status=IncidentStatus.approved):
-    return SimpleNamespace(status=status)
+def incident(status=IncidentStatus.approved, category="payment_fraud"):
+    return SimpleNamespace(status=status, category=category)
 
 
 def test_approved_alert_is_cancelled_for_disconnected_community():
@@ -37,10 +37,10 @@ def test_missing_community_or_incident_is_cancelled():
 
 def test_approved_alert_respects_community_category_filter():
     assert should_cancel_delivery(
-        "approved", community(alert_categories=["fraud"]), incident()
+        "approved", community(alert_categories=["fraud"]), incident(category="payment_fraud")
     )
     assert not should_cancel_delivery(
-        "approved", community(alert_categories=["fraud", "impersonation"]), incident()
+        "approved", community(alert_categories=["fraud", "payment_fraud"]), incident(category="payment_fraud")
     )
 
 
