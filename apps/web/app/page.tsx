@@ -20,7 +20,7 @@ const DEFAULT_CATEGORIES = [
 ];
 type Category = {code:string;label:string;description:string;is_active:boolean;requires_evidence:boolean;sort_order:number};
 type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean;alert_categories:string[];admin_ids:number[]};
-type CommunityMetric = {id:string;observed_accounts:number;confirmed_scammer_accounts:number;active_admins:number;alerts_delivered:number;alerts_queued:number;alerts_failed:number};
+type CommunityMetric = {id:string;observed_accounts:number;confirmed_scammer_accounts:number};
 type NetworkCommunity = Community & {admin_ids:number[];observed_accounts:number;created_at:string};
 type OwnerDelivery = {id:string;community_id:string;community_title:string;incident_reference:string;event_type:string;state:string;attempts:number;last_error?:string|null;created_at:string;delivered_at?:string|null};
 type RoleAssignment = {telegram_id:number;role:string;granted_by:number;created_at:string};
