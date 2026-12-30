@@ -1170,6 +1170,13 @@ async def community_reconnected(chat_id:int,x_internal_secret:str|None=Header(de
     await db.commit()
     return {"reconnected":True,"correction_deliveries_requeued":requeued}
 
+@app.get("/internal/communities/registered")
+async def registered_communities(x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+    check_internal(x_internal_secret)
+    rows=(await db.scalars(select(Community).where(Community.is_active.is_(True)))).all()
+    return [{"chat_id":row.telegram_chat_id} for row in rows]
+
+
 @app.post("/internal/community-admins")
 async def sync_admin(chat_id:int,user_id:int,is_admin:bool=True,is_owner:bool=False,
     x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
@@ -1179,7 +1186,7 @@ async def sync_admin(chat_id:int,user_id:int,is_admin:bool=True,is_owner:bool=Fa
     if is_owner:
         community.owner_telegram_id=user_id
         is_admin=False
-    elif community.owner_telegram_id==user_id:
+    elif community.owner_telegram_id==user_id and not is_admin:
         community.owner_telegram_id=None
     row=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,CommunityAdmin.telegram_user_id==user_id))
     if row: row.is_active=is_admin
@@ -1466,6 +1473,30 @@ async def retention_purge(x_internal_secret: str | None = Header(default=None),
         "observations_removed": observations_removed, "rate_limit_retention_days": rate_limit_days,
         "rate_limit_events_removed": rate_limit_events_removed,
         "note": "Incident decisions, delivery history and audit records are retained."}
+
+@app.get("/api/v1/network/operations")
+async def network_operations(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_superadmin(actor)
+    async def count(query):
+        return int(await db.scalar(query) or 0)
+    last_backup=await db.scalar(select(AuditEvent).where(AuditEvent.action=="backup.completed").order_by(AuditEvent.created_at.desc()).limit(1))
+    last_retention=await db.scalar(select(AuditEvent).where(AuditEvent.action.like("retention.%")).order_by(AuditEvent.created_at.desc()).limit(1))
+    backup_configured=bool(settings.bot_token and settings.superadmin_ids and os.getenv("EVIDENCE_ENCRYPTION_KEY") and shutil.which("pg_dump"))
+    return {
+        "active_communities":await count(select(func.count()).select_from(Community).where(Community.is_active.is_(True),Community.network_enabled.is_(True))),
+        "approved_accounts":await count(select(func.count(func.distinct(Incident.telegram_user_id))).select_from(Incident).where(Incident.status==IncidentStatus.approved,Incident.telegram_user_id>0)),
+        "pending_incidents":await count(select(func.count()).select_from(Incident).where(Incident.status.in_([IncidentStatus.pending,IncidentStatus.under_review]))),
+        "pending_appeals":await count(select(func.count()).select_from(Incident).where(Incident.status==IncidentStatus.disputed)),
+        "queued_deliveries":await count(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.state=="queued")),
+        "failed_deliveries":await count(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.state=="failed")),
+        "evidence_files":await count(select(func.count()).select_from(EvidenceMetadata)),
+        "audit_events_24h":await count(select(func.count()).select_from(AuditEvent).where(AuditEvent.created_at>=datetime.now(timezone.utc)-timedelta(hours=24))),
+        "backup_configured":backup_configured,
+        "last_backup_at":last_backup.created_at if last_backup else None,
+        "last_backup_bytes":(last_backup.details or {}).get("encrypted_bytes") if last_backup else None,
+        "last_retention_at":last_retention.created_at if last_retention else None
+    }
+
 
 @app.get("/api/v1/audit")
 async def audit_log(limit:int=Query(100,ge=1,le=250),actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):

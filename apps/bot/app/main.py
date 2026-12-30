@@ -57,6 +57,24 @@ async def main() -> None:
             return
         await api("POST", "/internal/communities", params={"chat_id": chat.id, "title": chat.title or "Telegram community", "username": chat.username})
 
+    async def sync_chat_admins(chat_id: int):
+        admins = await bot.get_chat_administrators(chat_id)
+        for admin in admins:
+            if not admin.user.is_bot:
+                await api("POST", "/internal/community-admins", params={"chat_id": chat_id,
+                    "user_id": admin.user.id, "is_admin": admin.status == "administrator",
+                    "is_owner": admin.status == "creator"})
+
+    try:
+        registered = await api("GET", "/internal/communities/registered")
+        for community in registered:
+            try:
+                await sync_chat_admins(int(community["chat_id"]))
+            except Exception:
+                log.warning("Could not refresh Telegram owner/admin roles for a registered community")
+    except Exception:
+        log.exception("Could not refresh registered community roles at startup")
+
     async def observe(message: Message, source: str):
         if not message.from_user or message.from_user.is_bot or message.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
             return
@@ -87,12 +105,7 @@ async def main() -> None:
                 await api("POST", "/internal/communities/deactivate", params={"chat_id": event.chat.id})
             else:
                 await api("POST", "/internal/communities/reconnected", params={"chat_id": event.chat.id})
-                admins = await bot.get_chat_administrators(event.chat.id)
-                for admin in admins:
-                    if not admin.user.is_bot:
-                        await api("POST", "/internal/community-admins", params={"chat_id": event.chat.id,
-                            "user_id": admin.user.id, "is_admin": admin.status == "administrator",
-                            "is_owner": admin.status == "creator"})
+                await sync_chat_admins(event.chat.id)
         except Exception:
             log.exception("Could not register bot community status")
 

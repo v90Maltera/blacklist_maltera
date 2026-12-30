@@ -52,6 +52,7 @@ export default function Home() {
   const [privacyReason,setPrivacyReason]=useState('');
   const [pendingPrivacyRequests,setPendingPrivacyRequests]=useState<any[]>([]);
   const [moderatorOverview,setModeratorOverview]=useState<ModeratorOverview|null>(null);
+  const [operations,setOperations]=useState<any>(null);
   const [assignmentTarget,setAssignmentTarget]=useState('');
   const [mine,setMine]=useState<Incident[]>([]);
   const [incidents,setIncidents]=useState<Incident[]>([]);
@@ -128,10 +129,14 @@ export default function Home() {
       if(communityQueueRes.ok)setPendingCommunities(await communityQueueRes.json());
       if(networkCommunitiesRes.ok)setNetworkCommunities(await networkCommunitiesRes.json());else setNetworkCommunities([]);
       if(me.role==='super_admin'){
-        const rolesRes=await fetch(API+'/api/v1/network/roles',{headers:h});
+        const [rolesRes,operationsRes]=await Promise.all([
+          fetch(API+'/api/v1/network/roles',{headers:h}),
+          fetch(API+'/api/v1/network/operations',{headers:h})
+        ]);
         if(rolesRes.ok)setRoleAssignments(await rolesRes.json());
-      } else setRoleAssignments([]);
-    } else {setRoleAssignments([]);setAuditRows([]);setPendingCommunities([]);setNetworkCommunities([])}
+        if(operationsRes.ok)setOperations(await operationsRes.json());else setOperations(null);
+      } else {setRoleAssignments([]);setOperations(null)}
+    } else {setRoleAssignments([]);setOperations(null);setAuditRows([]);setPendingCommunities([]);setNetworkCommunities([])}
     if(MOD_ROLES.includes(me.role)){
       const [r,privacyQueueRes,moderatorOverviewRes]=await Promise.all([
         fetch(API+'/api/v1/incidents?limit=100&offset=0',{headers:h}),
@@ -454,7 +459,7 @@ export default function Home() {
   if (pathname === '/admin') {
     if (!MOD_ROLES.includes(role)) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>SECURITY OPERATIONS</small></div></div><a className="admin-back" href="/">На главную</a></header><section className="admin-welcome"><div><span className="eyebrow">ACCESS CONTROL</span><h1>{role==='guest'?'Проверяем доступ…':'Доступ запрещён'}</h1><p>{role==='guest'?'Подтверждаем Telegram-авторизацию.':'Эта страница доступна только администраторам и модераторам сети.'}</p></div></section></main>;
     return <main className="shell admin-shell">
-    <header className="top admin-top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>ЦЕНТР УПРАВЛЕНИЯ СЕТЬЮ</small></div></div><a className="admin-back" href="/">← На главную</a></header>
+    <header className="top admin-top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>ЦЕНТР УПРАВЛЕНИЯ СЕТЬЮ · СКЛЕП</small></div></div><a className="admin-back" href="/">← На главную</a></header>
     <section className="admin-welcome"><div><span className="eyebrow">SECURITY OPERATIONS · CONTROL ROOM</span><h1>Панель управления</h1><p>Модерация, сообщества и контроль сетевых операций в одном месте.</p></div><span className="admin-role">{role.replaceAll('_',' ').toUpperCase()}</span></section>
     <nav className="admin-nav">
       {['super_admin','network_admin'].includes(role)?<a href="#communities">Сообщества сети</a>:null}
@@ -462,6 +467,7 @@ export default function Home() {
       {['super_admin','network_admin'].includes(role)?<a href="#categories">Категории</a>:null}
       {MOD_ROLES.includes(role)?<a href="#moderation">Модерация</a>:null}
       {role==='super_admin'?<a href="#roles">Роли</a>:null}
+      {role==='super_admin'?<a href="#operations">Безопасность и резерв</a>:null}
       {['super_admin','network_admin'].includes(role)?<a href="#audit">Журнал</a>:null}
     </nav>
     <section className="admin-summary">
@@ -537,6 +543,7 @@ export default function Home() {
         <small className="privacy-note"><LockKeyhole size={13}/> Материалы доступны только сетевым модераторам. Решение и доступ к доказательствам журналируются.</small>
       </div>:<div className="detail-placeholder"><Gavel size={28}/><b>Выберите заявку</b><span>Откройте запись слева, чтобы изучить материалы и принять решение.</span></div>}</div>
     </section>}
+    {role==='super_admin'&&<section id="operations" className="panel"><div className="panel-title"><div><h2><LockKeyhole/> Безопасность, аналитика и резервные копии</h2><p>Операционные показатели сети. Секреты и содержимое доказательств здесь не отображаются.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>{operations?<div className="moderator-metrics"><div><small>Активные сообщества</small><b>{operations.active_communities}</b></div><div><small>Подтверждённые аккаунты</small><b>{operations.approved_accounts}</b></div><div><small>Жалобы в очереди</small><b>{operations.pending_incidents}</b></div><div><small>Апелляции</small><b>{operations.pending_appeals}</b></div><div><small>Уведомления в очереди</small><b>{operations.queued_deliveries}</b></div><div><small>Ошибки доставки</small><b>{operations.failed_deliveries}</b></div><div><small>Файлы доказательств</small><b>{operations.evidence_files}</b></div><div><small>События аудита за 24 часа</small><b>{operations.audit_events_24h}</b></div></div>:<p className="empty">Операционные показатели пока недоступны.</p>}<div className="privacy-row"><div><b>Шифрование и конфигурация резервного копирования</b><small>{operations?.backup_configured?'Конфигурация доступна; успешная копия подтверждается отдельной записью аудита.':'Не все параметры резервного копирования настроены.'}</small></div><span className={'status '+(operations?.backup_configured?'status-approved':'status-pending')}>{operations?.backup_configured?'Настроено':'Проверить'}</span></div><div className="privacy-row"><div><b>Последняя резервная копия</b><small>{operations?.last_backup_at?new Date(operations.last_backup_at).toLocaleString('ru-RU')+' · '+(operations.last_backup_bytes||0)+' байт':'Успешная копия ещё не подтверждена аудитом.'}</small></div><span className={'status '+(operations?.last_backup_at?'status-approved':'status-pending')}>{operations?.last_backup_at?'Подтверждена':'Не подтверждена'}</span></div><div className="privacy-row"><div><b>Последний запуск очистки по срокам хранения</b><small>{operations?.last_retention_at?new Date(operations.last_retention_at).toLocaleString('ru-RU'):'Нет записи о запуске в аудите.'}</small></div></div></section>}
     {role==='super_admin'&&<section id="roles" className="panel">
       <div className="panel-title"><div><h2><ShieldCheck/> Управление сетевыми ролями</h2><p>Назначение модераторов и контроль административных действий.</p></div><span className="count">{roleAssignments.length}</span></div>
       <form className="role-form" onSubmit={grantRole}>
@@ -553,7 +560,7 @@ export default function Home() {
       {!auditRows.length?<p className="empty">Журнал пока пуст.</p>:null}
     </section>}
 
-      <footer>© 2026 BLACKLIST NETWORK · Административные действия журналируются.</footer>
+      <footer>© 2026 MALTERA BLACKLIST · Административные действия журналируются.</footer>
     </main>;
   }
 
@@ -612,6 +619,6 @@ export default function Home() {
       </div>}
     </section>
 
-    <footer>© 2026 BLACKLIST NETWORK · Telegram ID идентифицирует аккаунт, а не личность человека. Отсутствие совпадений не гарантирует безопасность.</footer>
+    <footer>© 2026 MALTERA BLACKLIST · Telegram ID идентифицирует аккаунт, а не личность человека. Отсутствие совпадений не гарантирует безопасность.</footer>
   </main>
 }
