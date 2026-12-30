@@ -18,6 +18,8 @@ services:
         sync: false
       - key: WEB_ORIGIN
         value: https://blacklistmaltera.vercel.app,https://blacklistmaltera-git-feature-sta-9f846c-v90kh057-sudos-projects.vercel.app
+      - key: PREVIEW_READ_ONLY_ORIGINS
+        value: https://blacklistmaltera-git-feature-sta-9f846c-v90kh057-sudos-projects.vercel.app
       - key: BOT_INTERNAL_SECRET
         generateValue: true
       - key: SUPERADMIN_IDS
