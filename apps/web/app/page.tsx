@@ -204,7 +204,7 @@ export default function Home() {
   async function exportPrivacyData(){
     setBusy(true);setError('');setNotice('');
     try{const data=await request('/api/v1/privacy/export');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
-      const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='maltera-blacklist-data-export.json';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+      const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='maltera-blacklist-data-export.json';document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60_000);
       setNotice('Экспорт личных данных подготовлен.')}
     catch(e){setError(e instanceof Error?e.message:'Не удалось подготовить экспорт')}
     finally{setBusy(false)}
