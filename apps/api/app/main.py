@@ -735,8 +735,14 @@ async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=
                          offset:int=Query(0,ge=0,le=100000),
                          actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     require_network_moderator(actor)
-    q=select(Incident).order_by(Incident.created_at.desc(),Incident.id.desc()).limit(limit).offset(offset)
+    q=select(Incident).order_by(Incident.created_at.desc(),Incident.id.desc())
+    if actor.role=="network_moderator":
+        assigned_elsewhere=select(IncidentAssignment.incident_id).where(
+            IncidentAssignment.is_active.is_(True),
+            IncidentAssignment.assigned_to_telegram_id!=actor.telegram_id)
+        q=q.where(~Incident.id.in_(assigned_elsewhere))
     if status: q=q.where(Incident.status==status)
+    q=q.limit(limit).offset(offset)
     rows=(await db.scalars(q)).all()
     assignment_map={}
     if rows:
