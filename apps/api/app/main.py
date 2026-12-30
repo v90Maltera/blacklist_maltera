@@ -61,7 +61,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="BLACKLIST NETWORK API", version="0.4.0", lifespan=lifespan)
 log = logging.getLogger("blacklist.privacy")
-allowed_origins = {settings.web_origin}
+allowed_origins = {origin.strip() for origin in settings.web_origin.split(",") if origin.strip()}
 if settings.app_env != "production":
     allowed_origins.add("http://localhost:3000")
 app.add_middleware(CORSMiddleware, allow_origins=sorted(allowed_origins),
