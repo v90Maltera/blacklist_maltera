@@ -456,6 +456,31 @@ export default function Home() {
   }
 
 
+  if (pathname === '/owner') {
+    const ownedCommunities=communities.filter(c=>c.is_owner);
+    if (!initData || role==='guest') return <main className="shell"><section className="admin-welcome"><div><span className="eyebrow">CRYPT OF MALTERA</span><h1>Проверяем доступ…</h1><p>Подтверждаем Telegram-авторизацию владельца.</p></div></section></main>;
+    if (!ownedCommunities.length) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>COMMUNITY OWNER CABINET</small></div></div><a className="admin-back" href="/">На главную</a></header><section className="admin-welcome"><div><span className="eyebrow">ACCESS CONTROL</span><h1>Нет доступа</h1><p>Кабинет владельца доступен только создателям подключённых Telegram-сообществ.</p></div></section></main>;
+    return <main className="shell admin-shell">
+      <header className="top admin-top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · COMMUNITY OWNER</small></div></div><a className="admin-back" href="/">← На главную</a></header>
+      <section className="admin-welcome"><div><span className="eyebrow">COMMUNITY OPERATIONS</span><h1>Кабинет владельца</h1><p>Управляй только своими сообществами, локальными администраторами, наблюдением и уведомлениями.</p></div><span className="admin-role">OWNER</span></section>
+      {error&&<div className="error" role="alert" aria-live="assertive">{error}</div>}{notice&&<div className="notice" role="status" aria-live="polite">{notice}</div>}
+      <section className="panel"><div className="panel-title"><div><h2><Building2/> Сообщества под управлением</h2><p>Настройки владельца, локальные администраторы, наблюдение и уведомления.</p></div><span className="count">{communities.length}</span></div>
+      {communities.filter(c=>c.is_owner).length?communities.filter(c=>c.is_owner).map(c=><div className="community-card" key={c.id}>
+        <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id} · {c.is_owner?'Владелец сообщества':'Администратор сообщества'}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
+        {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения главным администратором MALTERA BLACKLIST.</p>:null}
+        {c.network_enabled&&communityMetrics[c.id]?<div className="community-metrics">
+          <div><small>Подтверждённых скамеров в сообществе</small><b>{communityMetrics[c.id].confirmed_scammer_accounts}</b></div>
+        </div>:null}
+        <div className="community-controls">
+          {c.network_enabled?<label><input type="checkbox" checked={c.alerts_enabled} disabled={busy} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Уведомления о подтверждённых скамерах</label>:<span className="form-note">Настройки станут доступны после одобрения заявки.</span>}
+        </div>
+        
+      </div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
+    </section>
+      <footer>© 2026 MALTERA BLACKLIST · Настройки ограничены принадлежащими тебе сообществами.</footer>
+    </main>;
+  }
+
   if (pathname === '/admin') {
     if (!MOD_ROLES.includes(role)) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · SECURITY OPERATIONS</small></div></div><a className="admin-back" href="/">На главную</a></header><section className="admin-welcome"><div><span className="eyebrow">ACCESS CONTROL</span><h1>{role==='guest'?'Проверяем доступ…':'Доступ запрещён'}</h1><p>{role==='guest'?'Подтверждаем Telegram-авторизацию.':'Эта страница доступна только администраторам и модераторам сети.'}</p></div></section></main>;
     return <main className="shell admin-shell">
@@ -565,7 +590,7 @@ export default function Home() {
   }
 
   return <main className="shell">
-    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · SECURITY DIVISION</small></div></div>{MOD_ROLES.includes(role)&&<a className="admin-entry" href="/admin"><ShieldCheck size={14}/> Админ-панель</a>}<span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
+    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · SECURITY DIVISION</small></div></div>{communities.some(c=>c.is_owner)&&<a className="admin-entry" href="/owner"><Building2 size={14}/> Кабинет владельца</a>}{MOD_ROLES.includes(role)&&<a className="admin-entry" href="/admin"><ShieldCheck size={14}/> Админ-панель</a>}<span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
     <section className="hero"><div className="eyebrow">CRYPT OF MALTERA · SECURITY DIVISION</div><h1>Добро пожаловать в Склеп Мальтеры.</h1><p>Централизованный реестр предупреждений о подозрительных Telegram-аккаунтах. Мы проверяем факты, а не устанавливаем личность человека.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
     {error&&<div className="error" role="alert" aria-live="assertive">{error}</div>}{notice&&<div className="notice" role="status" aria-live="polite">{notice}</div>}
     <section className="stats stats-compact">
@@ -578,7 +603,7 @@ export default function Home() {
       {result&&<div className="result">{result.telegram_id&&<b>Проверенный Telegram ID: {result.telegram_id}</b>}<b>Найдено записей: {result.matches.length}</b>{!result.matches.length&&<p>Подтверждённых записей в базе не найдено.</p>}{result.matches.map((x:any)=><div className="match" key={x.reference}><span>{x.reference} · {x.category} · {x.status}</span><p>{x.summary||'Нет публичного описания.'}</p></div>)}<small>{result.notice}</small></div>}
     </section>
 
-    <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Подключение сообщества, уведомления и статистика подтверждённых скамеров.</p></div><span className="count">{communities.length}</span></div>
+    <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Статус подключения, уведомления и статистика подтверждённых аккаунтов.</p></div><span className="count">{communities.length}</span></div>
       {communities.length?communities.map(c=><div className="community-card" key={c.id}>
         <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id} · {c.is_owner?'Владелец сообщества':'Администратор сообщества'}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
         {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения главным администратором MALTERA BLACKLIST.</p>:null}
