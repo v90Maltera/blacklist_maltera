@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import Actor, current_actor, require_network_moderator, require_network_admin, require_superadmin
 from .db import SessionLocal, engine, settings
 from .storage import encrypt_evidence, decrypt_evidence
-from .review_policy import may_review_incident, may_review_privacy_request, may_submit_appeal, may_update_community_settings, may_access_assigned_incident
+from .review_policy import may_review_incident, may_review_privacy_request, may_submit_appeal, may_update_community_settings, may_access_assigned_incident, may_update_network_community_settings
 from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, AccountAlias, CategoryDefinition, Incident,
@@ -534,8 +534,10 @@ async def disconnect_community(community_id:uuid.UUID,actor:Actor=Depends(curren
 @app.get("/api/v1/network/communities")
 async def network_communities(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     require_network_admin(actor)
-    rows=(await db.scalars(select(Community).where(Community.is_active.is_(True)).order_by(
-        Community.created_at.desc()).limit(250))).all()
+    community_query=select(Community).where(Community.is_active.is_(True))
+    if actor.role!="super_admin":
+        community_query=community_query.where(Community.network_enabled.is_(True))
+    rows=(await db.scalars(community_query.order_by(Community.created_at.desc()).limit(250))).all()
     result=[]
     for community in rows:
         admins=(await db.scalars(select(CommunityAdmin.telegram_user_id).where(
@@ -558,6 +560,8 @@ async def update_network_community(community_id:uuid.UUID,payload:CommunitySetti
     community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)).with_for_update())
     if not community:raise HTTPException(404,"Community not found")
     changes=payload.model_dump(exclude_unset=True)
+    if not may_update_network_community_settings(actor.role,community.network_enabled,set(changes)):
+        raise HTTPException(403,"Only a super administrator can approve or change network participation for a community")
     if "alert_categories" in changes:
         codes=changes["alert_categories"]
         if len(codes)!=len(set(codes)):

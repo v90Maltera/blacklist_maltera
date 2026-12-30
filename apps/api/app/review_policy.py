@@ -41,3 +41,17 @@ def may_access_assigned_incident(
     if assigned_to_telegram_id is None:
         return actor_role == "network_moderator"
     return actor_role == "network_moderator" and actor_telegram_id == assigned_to_telegram_id
+
+
+
+def may_update_network_community_settings(
+    actor_role: str, network_enabled: bool, changed_fields: set[str]
+) -> bool:
+    """Keep pending-community approval and network participation superadmin-only."""
+    if not changed_fields:
+        return False
+    if actor_role == "super_admin":
+        return True
+    if actor_role != "network_admin" or not network_enabled:
+        return False
+    return "network_enabled" not in changed_fields

@@ -59,3 +59,16 @@ def test_incident_material_is_limited_to_assignee_with_senior_override():
     assert may_access_assigned_incident("super_admin", 11, 10)
     assert not may_access_assigned_incident("user", 10, 10)
     assert not may_access_assigned_incident("user", 10, None)
+
+
+def test_only_superadmin_can_approve_or_change_network_participation():
+    from app.review_policy import may_update_network_community_settings
+
+    assert may_update_network_community_settings("super_admin", False, {"network_enabled"})
+    assert not may_update_network_community_settings("network_admin", False, {"network_enabled"})
+    assert not may_update_network_community_settings("network_admin", False, {"alerts_enabled"})
+    assert not may_update_network_community_settings("network_admin", True, {"network_enabled"})
+    assert may_update_network_community_settings("network_admin", True, {"alerts_enabled", "alert_categories"})
+    assert not may_update_network_community_settings("network_moderator", True, {"alerts_enabled"})
+    assert not may_update_network_community_settings("user", True, {"alerts_enabled"})
+    assert not may_update_network_community_settings("super_admin", True, set())
