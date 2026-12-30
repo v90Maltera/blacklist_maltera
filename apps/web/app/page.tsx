@@ -202,7 +202,7 @@ export default function Home() {
     finally{setLoadingMoreIncidents(false)}
   }
 
-  const statusLabel=(value:string)=>({pending:'Ожидает обряда проверки',under_review:'Возвращено на доработку',disputed:'Оспаривается · повторная проверка',approved:'Подтверждено хранителями',rejected:'Не подтверждено',revoked:'Отозвано хранителями из архива'}[value]||value);
+  const statusLabel=(value:string)=>({pending:'На проверке',under_review:'Нужны уточнения',disputed:'Апелляция · повторная проверка',approved:'Подтверждено',rejected:'Отклонено',revoked:'Отозвано из реестра'}[value]||value);
   const categoryLabel=(value:string)=>categories.find(x=>x.code===value)?.label||value;
   const statusPriority=(value:string)=>({disputed:0,pending:1,under_review:2,approved:3,rejected:4,revoked:5}[value]??6);
   const selectedCategory=categories.find(item=>item.code===category);
@@ -632,7 +632,7 @@ export default function Home() {
     {error&&<div className="error" role="alert" aria-live="assertive">{error}</div>}{notice&&<div className="notice" role="status" aria-live="polite">{notice}</div>}
     <section className="stats stats-compact">
       <article><Users/><small>Залы сообщества</small><b>{stats?.connected_communities??'—'}</b></article>
-      <article><ShieldCheck/><small>Подтверждённые тени</small><b>{stats?.approved_accounts??'—'}</b></article>
+      <article><ShieldCheck/><small>Скамеров в базе</small><b>{stats?.approved_accounts??'—'}</b></article>
     </section>
 
     <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка тени</h2><p>Поиск только по подтверждённой базе сети.</p></div></div>
