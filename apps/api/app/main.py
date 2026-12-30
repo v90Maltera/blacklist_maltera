@@ -651,6 +651,16 @@ async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: A
     # controls community membership and alert preferences, not report intake.
     community=None
     await enforce_rate_limit(db,actor.telegram_id,"incident_submit",3,86400)
+    duplicate=await db.scalar(select(Incident).where(
+        Incident.submitted_by_telegram_id==actor.telegram_id,
+        Incident.telegram_user_id==target_id,
+        Incident.category==payload.category,
+        func.lower(func.trim(Incident.description))==payload.description.strip().lower(),
+        Incident.status.in_([IncidentStatus.pending,IncidentStatus.under_review,IncidentStatus.approved]),
+        Incident.created_at>=datetime.now(timezone.utc)-timedelta(days=30)
+    ).order_by(Incident.created_at.desc()).limit(1))
+    if duplicate:
+        raise HTTPException(409,f"An identical report already exists: {duplicate.public_ref}")
     incident=Incident(public_ref="BN-"+secrets.token_hex(5).upper(),telegram_user_id=target_id,
         target_username=payload.target_username.lower() if payload.target_username else None,category=payload.category,description=payload.description,submitted_by_telegram_id=actor.telegram_id,
         submitted_from_community_id=None,status=IncidentStatus.pending)
