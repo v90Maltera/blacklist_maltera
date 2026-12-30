@@ -354,7 +354,7 @@ export default function Home() {
         if(failures.length)setError('Заявка '+created.reference+' создана, но не все доказательства загрузились: '+failures.join('; '));
         else setNotice('✓ Заявка '+created.reference+' отправлена. Доказательств загружено: '+evidence.length+'. Статус: ожидает рассмотрения.');
       }
-      try{await loadData()}catch{setError('Заявка '+created.reference+' отправлена, но список заявок пока не удалось обновить. Обнови страницу позже.')}
+      try{await loadData()}catch{setError(current=>[current,'Заявка '+created.reference+' отправлена, но список заявок пока не удалось обновить. Обнови страницу позже.'].filter(Boolean).join(' '))}
     }catch(err){setNotice('');setError('Заявка НЕ отправлена. '+(err instanceof Error?err.message:'Не удалось отправить заявку. Попробуй ещё раз.'))}
     finally{setBusy(false)}
   }
