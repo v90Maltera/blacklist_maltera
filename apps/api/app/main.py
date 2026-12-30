@@ -32,7 +32,9 @@ from .models import (
 async def retention_scheduler():
     """Run privacy retention inside the API service; no separate paid worker is required."""
     interval = max(3600, int(os.getenv("RETENTION_RUN_INTERVAL_SECONDS", "86400")))
+    log.info("Privacy retention scheduler started; interval=%s seconds", interval)
     await asyncio.sleep(60)
+    log.info("Running scheduled privacy retention")
     while True:
         try:
             async with SessionLocal() as session:
@@ -61,6 +63,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="BLACKLIST NETWORK API", version="0.4.0", lifespan=lifespan)
 log = logging.getLogger("blacklist.privacy")
+log.setLevel(logging.INFO)
 allowed_origins = {origin.strip() for origin in settings.web_origin.split(",") if origin.strip()}
 if settings.app_env != "production":
     allowed_origins.add("http://localhost:3000")
