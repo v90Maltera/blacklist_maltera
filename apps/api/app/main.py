@@ -64,9 +64,14 @@ def create_and_send_encrypted_backup() -> int:
     if not db_url.host or not db_url.database:
         raise RuntimeError("DATABASE_URL is missing host or database")
     pg_env=os.environ.copy()
+    pg_port=db_url.port or 5432
+    # pg_dump needs session semantics; Supabase's 6543 transaction pooler
+    # is not suitable, while the same pooler host exposes session mode on 5432.
+    if db_url.host.endswith(".pooler.supabase.com") and pg_port==6543:
+        pg_port=5432
     pg_env.update({
         "PGHOST":db_url.host,
-        "PGPORT":str(db_url.port or 5432),
+        "PGPORT":str(pg_port),
         "PGUSER":db_url.username or "",
         "PGPASSWORD":db_url.password or "",
         "PGDATABASE":db_url.database,
