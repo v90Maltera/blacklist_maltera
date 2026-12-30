@@ -96,7 +96,7 @@ export default function Home() {
   const [id,setId]=useState('');
   const [result,setResult]=useState<any>(null);
   const [error,setErrorRaw]=useState('');
-  const setError=useCallback((message:string)=>setErrorRaw(cryptError(message)),[]);
+  const setError=useCallback((value:string|((current:string)=>string))=>setErrorRaw(current=>cryptError(typeof value==='function'?value(current):value)),[]);
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
   const [targetId,setTargetId]=useState('');
