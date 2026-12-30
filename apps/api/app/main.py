@@ -20,13 +20,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import Actor, current_actor, require_network_moderator, require_network_admin, require_superadmin
 from .db import SessionLocal, engine, settings
-from .storage import delete_evidence, get_evidence, put_evidence
+from .storage import encrypt_evidence, decrypt_evidence
 from .review_policy import may_review_incident, may_review_privacy_request
 from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, AccountAlias, CategoryDefinition, Incident,
     IncidentCategory, IncidentStatus, EvidenceMetadata, IncidentAssignment, ReviewDecision,
-    AlertDelivery, AuditEvent, RateLimitEvent, NetworkRoleAssignment, PrivacyRequest,
+    AlertDelivery, AuditEvent, RateLimitEvent, NetworkRoleAssignment, PrivacyRequest, EvidenceBlob,
 )
 
 async def retention_scheduler():
@@ -841,13 +841,9 @@ async def resolve_dispute(reference:str,decision:str=Query(...,pattern="^(upheld
         evidence_rows=(await db.scalars(select(EvidenceMetadata).where(
             EvidenceMetadata.incident_id==x.id))).all()
         for evidence in evidence_rows:
-            try:
-                await asyncio.to_thread(delete_evidence,evidence.storage_key)
-            except FileNotFoundError:
-                pass
-            except Exception:
-                log.exception("Appeal accepted but evidence cleanup failed for %s",evidence.id)
-                raise HTTPException(503,"Evidence removal is pending; retry the appeal resolution.")
+            blob=await db.get(EvidenceBlob,evidence.storage_key)
+            if blob:
+                await db.delete(blob)
             await db.delete(evidence)
         # Corrections need the original account ID until each receiving chat has
         # acknowledged the revocation. The delivery worker clears this snapshot
@@ -941,23 +937,27 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
     except ScannerUnavailable:
         log.exception("Malware scanner unavailable; evidence upload blocked")
         raise HTTPException(503, "Evidence cannot be accepted because malware scanning is unavailable")
-    key=uuid.uuid4().hex+".bin"
+    key=uuid.uuid4().hex
     try:
-        await asyncio.to_thread(put_evidence, key, data, file.content_type)
+        encrypted_payload=await asyncio.to_thread(encrypt_evidence,data)
+        total_bytes=await db.scalar(select(func.coalesce(func.sum(EvidenceBlob.size_bytes),0))) or 0
+        storage_limit=max(1_000_000,int(os.getenv("EVIDENCE_DATABASE_MAX_BYTES","150000000")))
+        if total_bytes+len(data)>storage_limit:
+            raise HTTPException(507,"Evidence storage quota is full; contact the network owner")
+    except HTTPException:
+        raise
     except Exception:
-        log.exception("Evidence storage upload failed")
-        raise HTTPException(503, "Evidence storage is temporarily unavailable")
+        log.exception("Evidence encryption is unavailable")
+        raise HTTPException(503,"Evidence storage encryption is not configured")
     digest=hashlib.sha256(data).hexdigest()
+    db.add(EvidenceBlob(storage_key=key,payload=encrypted_payload,media_type=file.content_type,size_bytes=len(data)))
     db.add(EvidenceMetadata(incident_id=x.id,storage_key=key,media_type=file.content_type,sha256=digest,uploaded_by_telegram_id=actor.telegram_id))
     try:
         await db.commit()
     except Exception:
         await db.rollback()
-        try:
-            await asyncio.to_thread(delete_evidence, key)
-        except Exception:
-            log.exception("Could not clean up evidence object after metadata transaction failed")
-        raise HTTPException(503,"Evidence metadata could not be saved; upload was rolled back")
+        log.exception("Could not commit encrypted evidence to database")
+        raise HTTPException(503,"Evidence could not be saved; upload was rolled back")
     return {"uploaded":True,"sha256":digest}
 
 @app.get("/api/v1/evidence/{evidence_id}")
@@ -965,13 +965,14 @@ async def evidence_get(evidence_id:uuid.UUID,actor:Actor=Depends(current_actor),
     require_network_moderator(actor)
     x=await db.get(EvidenceMetadata,evidence_id)
     if not x: raise HTTPException(404,"Evidence not found")
-    try:
-        payload=await asyncio.to_thread(get_evidence, x.storage_key)
-    except FileNotFoundError:
+    blob=await db.get(EvidenceBlob,x.storage_key)
+    if not blob:
         raise HTTPException(410,"Evidence unavailable")
+    try:
+        payload=await asyncio.to_thread(decrypt_evidence,blob.payload)
     except Exception:
-        log.exception("Evidence storage read failed")
-        raise HTTPException(503,"Evidence storage is temporarily unavailable")
+        log.exception("Evidence decryption failed")
+        raise HTTPException(503,"Evidence cannot be decrypted; verify the evidence encryption key")
     return Response(content=payload,media_type="application/octet-stream",
         headers={"Content-Disposition":f'attachment; filename="evidence-{evidence_id}.bin"',
             "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"})
@@ -1319,15 +1320,12 @@ async def retention_purge(x_internal_secret: str | None = Header(default=None),
             continue
         # Delete the object first. Keep its metadata if storage is unavailable so
         # the next retention run can retry instead of orphaning an untracked file.
-        try:
-            await asyncio.to_thread(delete_evidence, evidence.storage_key)
+        blob=await db.get(EvidenceBlob,evidence.storage_key)
+        if blob:
+            await db.delete(blob)
             deleted_files += 1
-        except FileNotFoundError:
+        else:
             missing_files += 1
-        except Exception:
-            failed_files += 1
-            log.exception("Evidence object cleanup failed for metadata %s", evidence.id)
-            continue
         removed.append(evidence.id)
         await db.delete(evidence)
     await db.commit()
