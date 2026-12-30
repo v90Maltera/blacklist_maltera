@@ -347,6 +347,13 @@ async def my_communities_overview(actor: Actor = Depends(current_actor), db: Asy
     for community in rows:
         observed=await db.scalar(select(func.count()).select_from(CommunityAccountObservation).where(
             CommunityAccountObservation.community_id==community.id)) or 0
+        confirmed_scammer_accounts=await db.scalar(
+            select(func.count(func.distinct(CommunityAccountObservation.telegram_user_id)))
+            .select_from(CommunityAccountObservation)
+            .join(Incident,Incident.telegram_user_id==CommunityAccountObservation.telegram_user_id)
+            .where(CommunityAccountObservation.community_id==community.id,
+                Incident.status==IncidentStatus.approved)
+        ) or 0
         admins=await db.scalar(select(func.count()).select_from(CommunityAdmin).where(
             CommunityAdmin.community_id==community.id,CommunityAdmin.is_active.is_(True))) or 0
         delivered=await db.scalar(select(func.count()).select_from(AlertDelivery).where(
@@ -355,8 +362,10 @@ async def my_communities_overview(actor: Actor = Depends(current_actor), db: Asy
             AlertDelivery.community_id==community.id,AlertDelivery.state=="queued")) or 0
         failed=await db.scalar(select(func.count()).select_from(AlertDelivery).where(
             AlertDelivery.community_id==community.id,AlertDelivery.state=="failed")) or 0
-        result.append({"id":str(community.id),"observed_accounts":observed,"active_admins":admins,
-            "alerts_delivered":delivered,"alerts_queued":queued,"alerts_failed":failed})
+        result.append({"id":str(community.id),"observed_accounts":observed,
+            "confirmed_scammer_accounts":confirmed_scammer_accounts,
+            "active_admins":admins,"alerts_delivered":delivered,
+            "alerts_queued":queued,"alerts_failed":failed})
     return result
 
 
