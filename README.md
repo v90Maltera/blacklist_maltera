@@ -1,11 +1,11 @@
-# BLACKLIST NETWORK
+# MALTERA BLACKLIST
 
-Telegram community incident-intelligence network. This repository is an early runnable foundation, not a production-ready public service. See `SECURITY.md` for responsible vulnerability reporting and `docs/DATA_HANDLING.md` for the internal data map.
+Telegram community incident-intelligence network. The repository contains the MALTERA BLACKLIST application, Telegram bot, moderation workflows and deployment tooling. Public production launch remains blocked on the external legal, privacy and security gates listed below. See `SECURITY.md` for responsible vulnerability reporting and `docs/DATA_HANDLING.md` for the internal data map.
 
 ## Stack
 - API: FastAPI, SQLAlchemy 2 async, PostgreSQL, Alembic
 - Bot: aiogram 3 + aiohttp
-- Web: Next.js App Router, TypeScript, Violet Pulse design system
+- Web: Next.js App Router, TypeScript, Crypt of Maltera — graphite, silver, plum and burgundy design system
 - Infrastructure: Docker Compose, PostgreSQL, private S3-compatible evidence storage (RustFS by default)
 
 ## Current flows

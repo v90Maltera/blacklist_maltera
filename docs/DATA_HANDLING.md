@@ -1,10 +1,10 @@
-# BLACKLIST NETWORK — Data handling map
+# MALTERA BLACKLIST — Data handling map
 
 > Internal engineering and legal-review document. This is not a published privacy notice, legal advice, or a statement that the service is compliant in any particular jurisdiction. Obtain qualified legal review before accepting real reports.
 
 ## Purpose and boundaries
 
-BLACKLIST NETWORK helps participating Telegram communities exchange narrowly scoped, moderator-reviewed incident alerts. It does not scan all Telegram chats, retrieve full member lists, or establish a person's real-world identity. Telegram IDs identify Telegram accounts only and are not proof of identity, intent, or guilt.
+MALTERA BLACKLIST helps participating Telegram communities exchange narrowly scoped, moderator-reviewed incident alerts. It does not scan all Telegram chats, retrieve full member lists, or establish a person's real-world identity. Telegram IDs identify Telegram accounts only and are not proof of identity, intent, or guilt.
 
 Observations begin only after the bot is installed and only from Telegram updates the bot can receive. Observation rows store Telegram IDs and timestamps, not usernames or display names. Coverage is therefore incomplete and time-bounded.
 
@@ -24,7 +24,7 @@ Observations begin only after the bot is installed and only from Telegram update
 ## Access boundaries
 
 - Community administrators and moderators manage only communities where they are authorized.
-- Network moderators and senior moderators review central incidents and access private evidence as required for case review. A report submitter cannot review, resolve, or revoke their own incident, and a privacy requester cannot approve or reject their own request.
+- Assigned network moderators review their cases and access only the case material assigned to them. Network admins, senior moderators and super administrators retain oversight access. A report submitter cannot review, resolve, or revoke their own incident, and a privacy requester cannot approve or reject their own request.
 - Super administrators manage network roles and access the central audit log.
 - The API uses Telegram WebApp `initData` verification for user sessions and a separate internal secret for bot/worker endpoints.
 - Evidence is not public. The API uses a bucket-scoped storage identity; the root storage credentials are reserved for initialization.
@@ -80,7 +80,7 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 ## Decisions required before production
 
 1. Legal review of lawful basis, roles/controller relationships, notice/consent language, data-subject rights, cross-border transfers and applicable retention obligations.
-2. Implement the scoped appealed-incident removal rule: remove only the incident whose appeal was upheld (`overturned`/`revoked`), its evidence and identifying/report content; retain unrelated complaints and minimal audit/delivery correction history.
+2. Verify the scoped appealed-incident removal rule in staging: remove only the incident whose appeal was upheld (`overturned`/`revoked`), its evidence and identifying/report content; retain unrelated complaints and minimal audit/delivery correction history.
 3. Define a retention schedule for incident records, evidence, appeals, delivery history, audit events and privacy requests.
 4. Publish a user-facing privacy notice and terms before collecting real incident reports.
 5. Complete a security assessment and penetration test.
