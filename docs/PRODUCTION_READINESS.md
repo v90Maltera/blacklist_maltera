@@ -13,6 +13,7 @@ This checklist distinguishes repository work from activities that require an ope
 - [x] Security incident response runbook: `docs/INCIDENT_RESPONSE.md`.
 - [x] Example Caddy TLS reverse proxy configuration: `ops/Caddyfile.example`.
 - [x] Successful-appeal incident-scoped evidence deletion and content redaction with preserved audit/correction history; see `docs/MODERATION_POLICY.md`.
+- [x] User-facing account data export, deletion-request submission/withdrawal and request-status UI, plus a separate network-moderator review queue; see `docs/DATA_HANDLING.md`.
 
 ## Operator actions still required
 
