@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_, and_, text, delete
 from sqlalchemy.engine import make_url
@@ -172,13 +172,14 @@ log.setLevel(logging.INFO)
 allowed_origins = {origin.strip() for origin in settings.web_origin.split(",") if origin.strip()}
 if settings.app_env != "production":
     allowed_origins.add("http://localhost:3000")
-app.add_middleware(CORSMiddleware, allow_origins=sorted(allowed_origins),
-    allow_credentials=False, allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-Internal-Secret"])
-
 @app.middleware("http")
 async def security_headers(request, call_next):
-    response = await call_next(request)
+    preview_origins={origin.strip().rstrip("/") for origin in os.getenv("PREVIEW_READ_ONLY_ORIGINS","").split(",") if origin.strip()}
+    origin=request.headers.get("origin","").rstrip("/")
+    if origin in preview_origins and request.method not in {"GET","HEAD","OPTIONS"}:
+        response=JSONResponse(status_code=409,content={"detail":"This preview is read-only because it uses the production database."})
+    else:
+        response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -188,6 +189,11 @@ async def security_headers(request, call_next):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"
     return response
+
+# CORS must wrap the preview write-guard so browsers receive the explicit 409 response.
+app.add_middleware(CORSMiddleware, allow_origins=sorted(allowed_origins),
+    allow_credentials=False, allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-Internal-Secret"])
 
 async def db_session():
     async with SessionLocal() as session:
