@@ -87,8 +87,8 @@ async def main() -> None:
         webapp_url = os.getenv("WEBAPP_URL", "")
         keyboard = None
         if webapp_url.startswith("https://"):
-            keyboard = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🗝 Войти в склеп", web_app=WebAppInfo(url=webapp_url))]])
-        await message.answer("💜 MALTERA BLACKLIST\n\nСклеп Мальтеры\nЦентрализованный реестр предупреждений о подозрительных Telegram-аккаунтах.\n\nПроверка относится к Telegram-аккаунту, а не к личности человека. Отсутствие совпадений не гарантирует безопасность.", reply_markup=keyboard)
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🕯 Переступить порог Склепа", web_app=WebAppInfo(url=webapp_url))]])
+        await message.answer("☠️ MALTERA BLACKLIST · СКЛЕП МАЛЬТЕРЫ\n\nДобро пожаловать за грань привычного мира.\nЗдесь хранится летопись подтверждённых свидетельств об обмане, а хранители следят, чтобы ни одна тень не была осуждена без проверки.\n\nВсе записи относятся к Telegram-аккаунтам, а не к установленным личностям. Отсутствие следа в архиве не гарантирует безопасность.", reply_markup=keyboard)
 
     @dp.message(F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP}))
     async def track_message(message: Message):
@@ -134,19 +134,19 @@ async def main() -> None:
                     await asyncio.sleep(2)
                     continue
                 if item["event_type"].startswith("approved"):
-                    text = (f"⚠️ MALTERA BLACKLIST — проверенное предупреждение\n\nАккаунт ID: {item['telegram_id']}\n"
-                            f"Категория: {item['category']}\nИнцидент: {item['reference']}\nКраткое описание: {item['summary']}\n\n"
-                            "Информация относится к Telegram-аккаунту, а не к установленной личности. Проверяйте контекст перед решениями.")
+                    text = (f"☠️ СКЛЕП МАЛЬТЕРЫ · ПОДТВЕРЖДЁННАЯ ЗАПИСЬ\n\nТень Telegram ID: {item['telegram_id']}\n"
+                            f"Глава архива: {item['category']}\nНомер летописи: {item['reference']}\nСвидетельство: {item['summary']}\n\n"
+                            "Запись относится к Telegram-аккаунту, а не к установленной личности. Изучите обстоятельства прежде, чем делать выводы.")
                 elif item["event_type"].startswith("upheld"):
-                    text = (f"ℹ️ MALTERA BLACKLIST — РЕЗУЛЬТАТ ПЕРЕСМОТРА\n\n"
-                            f"Оспаривание записи {item['reference']} по аккаунту ID {item['telegram_id']} рассмотрено.\n"
-                            "Центральная модерация оставила первоначальное решение в силе.")
+                    text = (f"🕯 СКЛЕП МАЛЬТЕРЫ · ИТОГ ПОВТОРНОЙ ПРОВЕРКИ\n\n"
+                            f"Обращение об оспаривании летописи {item['reference']} по аккаунту ID {item['telegram_id']} рассмотрено.\n"
+                            "Хранители Склепа проверили свидетельства и оставили первоначальное решение в силе.")
                 elif item["event_type"].startswith("disputed"):
-                    text = (f"ℹ️ MALTERA BLACKLIST — ЗАПИСЬ ОСПАРИВАЕТСЯ\n\n"
-                            f"Поступило оспаривание записи {item['reference']} по аккаунту ID {item['telegram_id']}.\n"
-                            "Не считайте запись окончательным выводом до завершения пересмотра.")
+                    text = (f"🕯 СКЛЕП МАЛЬТЕРЫ · ЗАПИСЬ ОСПАРИВАЕТСЯ\n\n"
+                            f"В Склеп поступило обращение об оспаривании записи {item['reference']} по аккаунту ID {item['telegram_id']}.\n"
+                            "До завершения повторной проверки запись не считается окончательным выводом.")
                 else:
-                    text = f"ℹ️ MALTERA BLACKLIST — ОТЗЫВ ЗАПИСИ\n\nЗапись {item['reference']} по аккаунту ID {item['telegram_id']} отозвана. Не используйте предыдущие предупреждения как действующие."
+                    text = f"🕯 СКЛЕП МАЛЬТЕРЫ · ЗАПИСЬ ОТОЗВАНА\n\nЗапись {item['reference']} по аккаунту ID {item['telegram_id']} отозвана хранителями. Предыдущее предупреждение больше не действует."
                 try:
                     sent = await bot.send_message(item["chat_id"], text, disable_web_page_preview=True)
                 except Exception as exc:
@@ -158,10 +158,10 @@ async def main() -> None:
                         continue
                     if result.get("state") == "failed":
                         alert_ids = {int(value.strip()) for value in os.getenv("OPS_ALERT_CHAT_IDS", "").split(",") if value.strip().isdigit()}
-                        notice = (f"🚨 MALTERA BLACKLIST: доставка предупреждения окончательно не удалась.\n"
-                                  f"Инцидент: {item.get('reference', 'unknown')}\n"
-                                  f"Сообщество: {item.get('chat_id', 'unknown')}\n"
-                                  f"Ошибка: {str(exc)[:300]}")
+                        notice = (f"🕯 СКЛЕП МАЛЬТЕРЫ · ПОСЛАНИЕ НЕ ДОСТАВЛЕНО\n"
+                                  f"Номер летописи: {item.get('reference', 'unknown')}\n"
+                                  f"Зал сообщества: {item.get('chat_id', 'unknown')}\n"
+                                  f"Причина сбоя: {str(exc)[:300]}")
                         for admin_id in alert_ids:
                             try:
                                 await bot.send_message(admin_id, notice, disable_web_page_preview=True)
