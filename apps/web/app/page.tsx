@@ -9,6 +9,36 @@ declare global {
 }
 const API = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'development' ? 'http://localhost:8000' : '');
 const API_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_API_URL) || process.env.NODE_ENV === 'development';
+
+function cryptError(message:string):string {
+  const exact:Record<string,string>={
+    "Database is not ready":"Подземные архивы временно недоступны. Попробуйте обратиться к хранителям позже.",
+    "Too many requests. Please try again later.":"Печать защиты остановила слишком частые обращения. Подождите немного и попробуйте снова.",
+    "Invalid Telegram ID":"Этот знак Telegram не похож на действительный ID. Проверьте цифры.",
+    "Invalid Telegram username":"Имя тени указано неверно. Проверьте @username.",
+    "Incident not found":"Такое дело не найдено в архиве.",
+    "Community not found":"Этот зал сообщества не найден.",
+    "Community not registered":"Сообщество ещё не внесено в книгу Склепа.",
+    "Evidence not found":"Свидетельство не найдено в архиве.",
+    "Evidence unavailable":"Свидетельство временно недоступно.",
+    "Privacy request not found":"Послание не найдено в книге обращений.",
+    "Only pending privacy requests can be withdrawn":"Отозвать можно только послание, которое ещё ожидает хранителей.",
+    "Privacy request has already been reviewed":"Хранители уже вынесли решение по этому посланию.",
+    "You cannot review your own privacy request":"Нельзя рассматривать собственное послание. Это дело должно перейти другому хранителю.",
+    "Only the reported account holder can appeal this record":"Оспорить запись может только владелец указанного Telegram-аккаунта.",
+    "Only confirmed incidents can be appealed":"Оспаривать можно только подтверждённую запись.",
+    "Attach evidence before submitting an appeal":"Приложите свидетельство, прежде чем отправлять обращение хранителям.",
+    "This incident is assigned to another moderator":"Это дело уже закреплено за другим хранителем.",
+    "Evidence is required for this category before approval":"Для этой главы архива необходимо приложить свидетельство до подтверждения.",
+    "Neutral public summary is required":"Для публикации необходима нейтральная сводка проверенных фактов.",
+    "A deletion request is already pending":"Ваше послание об удалении уже ожидает решения хранителей.",
+    "Only a super administrator can approve or change network participation for a community":"Подключать сообщества к общей сети и менять их сетевой статус может только верховный хранитель."
+  };
+  const clean=message.trim();
+  if(exact[clean]) return exact[clean];
+  if(/[А-Яа-яЁё]/.test(clean)) return clean;
+  return "Архив не смог выполнить действие. Попробуйте ещё раз; если врата снова закроются, обратитесь к хранителям Склепа.";
+}
 const MOD_ROLES = ['network_admin','network_moderator','senior_moderator','super_admin'];
 const DEFAULT_CATEGORIES = [
   {code:'impersonation',label:'Имитация личности / проекта',description:'Выдача себя за другого человека или проект.',is_active:true,requires_evidence:true,sort_order:10},
@@ -64,7 +94,8 @@ export default function Home() {
   const [selected,setSelected]=useState<Detail|null>(null);
   const [id,setId]=useState('');
   const [result,setResult]=useState<any>(null);
-  const [error,setError]=useState('');
+  const [error,setErrorRaw]=useState('');
+  const setError=useCallback((message:string)=>setErrorRaw(cryptError(message)),[]);
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
   const [targetId,setTargetId]=useState('');
