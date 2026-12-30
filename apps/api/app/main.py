@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import Actor, current_actor, require_network_moderator, require_network_admin, require_superadmin
 from .db import SessionLocal, engine, settings
 from .storage import encrypt_evidence, decrypt_evidence
-from .review_policy import may_review_incident, may_review_privacy_request
+from .review_policy import may_review_incident, may_review_privacy_request, may_submit_appeal
 from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, AccountAlias, CategoryDefinition, Incident,
@@ -915,7 +915,7 @@ async def appeal(reference:str,payload:Appeal,actor:Actor=Depends(current_actor)
     # An appeal is a personal remedy: only the Telegram account named in
     # the incident may challenge it. Moderators resolve appeals; they do not
     # submit them on behalf of reported users.
-    if actor.telegram_id != x.telegram_user_id:
+    if not may_submit_appeal(x.telegram_user_id, actor.telegram_id):
         raise HTTPException(403,"Only the reported account holder can appeal this record")
     if x.status != IncidentStatus.approved:
         raise HTTPException(409,"Only confirmed incidents can be appealed")
