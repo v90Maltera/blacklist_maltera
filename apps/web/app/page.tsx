@@ -120,22 +120,22 @@ export default function Home() {
     if(communityDeliveriesRes.ok)setCommunityDeliveries(await communityDeliveriesRes.json());else setCommunityDeliveries([]);
     if(categoryRes.ok){const rows:Category[]=await categoryRes.json();if(rows.length){setCategories(rows);if(!rows.some(x=>x.code===category&&x.is_active))setCategory(rows[0].code)}}
     if(['super_admin','network_admin'].includes(me.role)){
-      const [auditRes,communityQueueRes,networkCommunitiesRes]=await Promise.all([
+      const [auditRes,networkCommunitiesRes]=await Promise.all([
         fetch(API+'/api/v1/audit?limit=30',{headers:h}),
-        fetch(API+'/api/v1/network/communities/pending',{headers:h}),
         fetch(API+'/api/v1/network/communities',{headers:h})
       ]);
       if(auditRes.ok)setAuditRows(await auditRes.json());
-      if(communityQueueRes.ok)setPendingCommunities(await communityQueueRes.json());
       if(networkCommunitiesRes.ok)setNetworkCommunities(await networkCommunitiesRes.json());else setNetworkCommunities([]);
       if(me.role==='super_admin'){
-        const [rolesRes,operationsRes]=await Promise.all([
+        const [communityQueueRes,rolesRes,operationsRes]=await Promise.all([
+          fetch(API+'/api/v1/network/communities/pending',{headers:h}),
           fetch(API+'/api/v1/network/roles',{headers:h}),
           fetch(API+'/api/v1/network/operations',{headers:h})
         ]);
+        if(communityQueueRes.ok)setPendingCommunities(await communityQueueRes.json());else setPendingCommunities([]);
         if(rolesRes.ok)setRoleAssignments(await rolesRes.json());
         if(operationsRes.ok)setOperations(await operationsRes.json());else setOperations(null);
-      } else {setRoleAssignments([]);setOperations(null)}
+      } else {setRoleAssignments([]);setOperations(null);setPendingCommunities([])}
     } else {setRoleAssignments([]);setOperations(null);setAuditRows([]);setPendingCommunities([]);setNetworkCommunities([])}
     if(MOD_ROLES.includes(me.role)){
       const [r,privacyQueueRes,moderatorOverviewRes]=await Promise.all([
