@@ -20,7 +20,7 @@ const DEFAULT_CATEGORIES = [
 ];
 type Category = {code:string;label:string;description:string;is_active:boolean;requires_evidence:boolean;sort_order:number};
 type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean;alert_categories:string[];admin_ids:number[]};
-type CommunityMetric = {id:string;observed_accounts:number;confirmed_scammer_accounts:number};
+type CommunityMetric = {id:string;confirmed_scammer_accounts:number};
 type NetworkCommunity = Community & {admin_ids:number[];observed_accounts:number;created_at:string};
 type OwnerDelivery = {id:string;community_id:string;community_title:string;incident_reference:string;event_type:string;state:string;attempts:number;last_error?:string|null;created_at:string;delivered_at?:string|null};
 type RoleAssignment = {telegram_id:number;role:string;granted_by:number;created_at:string};
@@ -577,7 +577,6 @@ export default function Home() {
         {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения владельцем BLACKLIST NETWORK.</p>:null}
         {c.network_enabled&&communityMetrics[c.id]?<div className="community-metrics">
           <div><small>Подтверждённых скамеров в сообществе</small><b>{communityMetrics[c.id].confirmed_scammer_accounts}</b></div>
-          <div><small>Всего наблюдалось аккаунтов</small><b>{communityMetrics[c.id].observed_accounts}</b></div>
         </div>:null}
         <div className="community-controls">
           {c.network_enabled?<label><input type="checkbox" checked={c.alerts_enabled} disabled={busy} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Уведомления о подтверждённых скамерах</label>:<span className="form-note">Настройки станут доступны после одобрения заявки.</span>}
