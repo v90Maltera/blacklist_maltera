@@ -20,7 +20,7 @@ const DEFAULT_CATEGORIES = [
 ];
 type Category = {code:string;label:string;description:string;is_active:boolean;requires_evidence:boolean;sort_order:number};
 type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean;alert_categories:string[];admin_ids:number[]};
-type CommunityMetric = {id:string;observed_accounts:number;active_admins:number;alerts_delivered:number;alerts_queued:number;alerts_failed:number};
+type CommunityMetric = {id:string;observed_accounts:number;confirmed_scammer_accounts:number;active_admins:number;alerts_delivered:number;alerts_queued:number;alerts_failed:number};
 type NetworkCommunity = Community & {admin_ids:number[];observed_accounts:number;created_at:string};
 type OwnerDelivery = {id:string;community_id:string;community_title:string;incident_reference:string;event_type:string;state:string;attempts:number;last_error?:string|null;created_at:string;delivered_at?:string|null};
 type RoleAssignment = {telegram_id:number;role:string;granted_by:number;created_at:string};
@@ -571,31 +571,17 @@ export default function Home() {
       {result&&<div className="result">{result.telegram_id&&<b>Проверенный Telegram ID: {result.telegram_id}</b>}<b>Найдено записей: {result.matches.length}</b>{!result.matches.length&&<p>Подтверждённых записей в базе не найдено.</p>}{result.matches.map((x:any)=><div className="match" key={x.reference}><span>{x.reference} · {x.category} · {x.status}</span><p>{x.summary||'Нет публичного описания.'}</p></div>)}<small>{result.notice}</small></div>}
     </section>
 
-    <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Управление подключением, наблюдениями и предупреждениями.</p></div><span className="count">{communities.length}</span></div>
+    <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Подключение сообщества, уведомления и статистика подтверждённых скамеров.</p></div><span className="count">{communities.length}</span></div>
       {communities.length?communities.map(c=><div className="community-card" key={c.id}>
         <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
         {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения владельцем BLACKLIST NETWORK.</p>:null}
         {c.network_enabled&&communityMetrics[c.id]?<div className="community-metrics">
-          <div><small>Наблюдалось аккаунтов</small><b>{communityMetrics[c.id].observed_accounts}</b></div>
-          <div><small>Администраторов</small><b>{communityMetrics[c.id].active_admins}</b></div>
-          <div><small>Уведомлений доставлено</small><b>{communityMetrics[c.id].alerts_delivered}</b></div>
-          <div><small>В очереди / ошибки</small><b>{communityMetrics[c.id].alerts_queued} / {communityMetrics[c.id].alerts_failed}</b></div>
-        </div>:null}
-        {c.network_enabled&&communityDeliveries.some(item=>item.community_id===c.id)?<div className="community-delivery-list"><b>Последние уведомления</b>
-          {communityDeliveries.filter(item=>item.community_id===c.id).slice(0,5).map(item=><div className="community-delivery-row" key={item.id}><div><b>{item.incident_reference}</b><small>{({queued:'В очереди',processing:'Отправляется',delivered:'Доставлено',failed:'Ошибка',cancelled:'Отменено'} as Record<string,string>)[item.state]||item.state} · попыток: {item.attempts}</small>{item.last_error?<small className="delivery-error">{item.last_error}</small>:null}</div>{item.state==='failed'?<button className="small secondary" disabled={busy} onClick={()=>retryCommunityDelivery(item)}>Повторить</button>:null}</div>)}
-        </div>:null}
-        {c.network_enabled?<div className="community-admins"><div><b>Администраторы сообщества</b><small>Управление доступом к настройкам этой группы.</small></div>
-          <div className="community-admin-list">{(c.admin_ids||[]).map(adminId=><span key={adminId}>ID {adminId}{adminId!==Number((window.Telegram?.WebApp as any)?.initDataUnsafe?.user?.id)?<button type="button" disabled={busy||(c.admin_ids||[]).length<=1} onClick={()=>removeCommunityAdmin(c,adminId)} aria-label={'Снять права '+adminId}>×</button>:<small>Вы</small>}</span>)}</div>
-          <div className="community-admin-add"><input inputMode="numeric" placeholder="Telegram ID нового администратора" value={communityAdminInputs[c.id]||''} onChange={e=>setCommunityAdminInputs(v=>({...v,[c.id]:e.target.value.replace(/\D/g,'').slice(0,15)}))}/><button type="button" disabled={busy||!(communityAdminInputs[c.id]||'').trim()} onClick={()=>addCommunityAdmin(c)}>Добавить</button></div>
+          <div><small>Подтверждённых скамеров в сообществе</small><b>{communityMetrics[c.id].confirmed_scammer_accounts}</b></div>
+          <div><small>Всего наблюдалось аккаунтов</small><b>{communityMetrics[c.id].observed_accounts}</b></div>
         </div>:null}
         <div className="community-controls">
-          {c.network_enabled?<><label><input type="checkbox" checked={c.observations_enabled} disabled={busy} onChange={e=>updateCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение аккаунтов</label>
-          <label><input type="checkbox" checked={c.alerts_enabled} disabled={busy} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Новые предупреждения</label>
-          {role==='super_admin'?<button className="small danger-outline" disabled={busy} onClick={()=>disconnectCommunity(c)}>Отключить от сети</button>:null}</>:<span className="form-note">Настройки станут доступны после одобрения заявки.</span>}
+          {c.network_enabled?<label><input type="checkbox" checked={c.alerts_enabled} disabled={busy} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Уведомления о подтверждённых скамерах</label>:<span className="form-note">Настройки станут доступны после одобрения заявки.</span>}
         </div>
-        {c.network_enabled&&c.alerts_enabled?<div className="community-category-settings"><b>Какие категории получать</b><small>Пустой список означает все активные категории.</small>
-          {categories.map(item=><label key={item.code}><input type="checkbox" checked={!c.alert_categories?.length||c.alert_categories.includes(item.code)} disabled={busy} onChange={e=>updateCommunityCategories(c,item.code,e.target.checked)}/>{item.label}</label>)}
-        </div>:null}
       </div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
     </section>
 
