@@ -29,13 +29,35 @@ from .models import (
     AlertDelivery, AuditEvent, RateLimitEvent, NetworkRoleAssignment, PrivacyRequest,
 )
 
+async def retention_scheduler():
+    """Run privacy retention inside the API service; no separate paid worker is required."""
+    interval = max(3600, int(os.getenv("RETENTION_RUN_INTERVAL_SECONDS", "86400")))
+    await asyncio.sleep(60)
+    while True:
+        try:
+            async with SessionLocal() as session:
+                result = await retention_purge(settings.bot_internal_secret, session)
+            log.info("Scheduled retention completed: %s", result)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Scheduled retention failed; it will retry at the next interval")
+        await asyncio.sleep(interval)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if settings.app_env != "production":
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-    yield
-    await engine.dispose()
+    retention_task = asyncio.create_task(retention_scheduler()) if settings.app_env == "production" else None
+    try:
+        yield
+    finally:
+        if retention_task:
+            retention_task.cancel()
+            await asyncio.gather(retention_task, return_exceptions=True)
+        await engine.dispose()
 
 app = FastAPI(title="BLACKLIST NETWORK API", version="0.4.0", lifespan=lifespan)
 log = logging.getLogger("blacklist.privacy")
