@@ -111,7 +111,7 @@ export default function Home() {
     }
     if(!statsRes.ok)throw new Error(`API доступен, но статистика не загрузилась (${statsRes.status}).`);
     const me=await meRes.json();setRole(me.role);setMyTelegramId(Number(me.telegram_id)||null);setStats(await statsRes.json());
-    if(communityRes.ok){const rows:Community[]=await communityRes.json();setCommunities(rows);setSubmissionCommunityChatId(current=>current||String(rows.find(x=>x.network_enabled)?.chat_id??''));}
+    if(communityRes.ok)setCommunities(await communityRes.json());
     if(communityOverviewRes.ok){const rows:CommunityMetric[]=await communityOverviewRes.json();setCommunityMetrics(Object.fromEntries(rows.map(row=>[row.id,row])))}else setCommunityMetrics({});
     if(mineRes.ok)setMine(await mineRes.json());
     if(privacyRes.ok)setPrivacyRequests(await privacyRes.json());
