@@ -1370,7 +1370,7 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
     uploaded_evidence = (await db.execute(select(EvidenceMetadata, Incident).join(
         Incident, Incident.id == EvidenceMetadata.incident_id
     ).where(EvidenceMetadata.uploaded_by_telegram_id == actor.telegram_id
-    ).order_by(EvidenceMetadata.created_at.desc()).limit(500))).all()
+    ).order_by(EvidenceMetadata.created_at.desc()).limit(501))).all()
     owned_communities = (await db.scalars(select(Community).where(
         Community.owner_telegram_id == actor.telegram_id
     ).order_by(Community.created_at.desc()))).all()
@@ -1383,13 +1383,21 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
     ).where(or_(
         IncidentAssignment.assigned_to_telegram_id == actor.telegram_id,
         IncidentAssignment.assigned_by_telegram_id == actor.telegram_id
-    )).order_by(IncidentAssignment.created_at.desc()).limit(500))).all()
+    )).order_by(IncidentAssignment.created_at.desc()).limit(501))).all()
     role_assignment = await db.scalar(select(NetworkRoleAssignment).where(
         NetworkRoleAssignment.telegram_user_id == actor.telegram_id
     ))
+    export_truncated = {
+        "uploaded_evidence_metadata": len(uploaded_evidence) > 500,
+        "incident_assignments": len(assignments) > 500,
+        "audit_actions": len(audit_rows) > 500,
+    }
+    uploaded_evidence = uploaded_evidence[:500]
+    assignments = assignments[:500]
+    audit_rows = audit_rows[:500]
     audit_rows = (await db.scalars(select(AuditEvent).where(
         AuditEvent.actor_telegram_id == actor.telegram_id
-    ).order_by(AuditEvent.created_at.desc()).limit(500))).all()
+    ).order_by(AuditEvent.created_at.desc()).limit(501))).all()
     incident_ids = [x.id for x in incidents]
     decisions = []
     if incident_ids:
@@ -1431,12 +1439,14 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
         "review_history": decisions,
         "audit_actions": [{"action": x.action, "object_type": x.object_type,
             "created_at": x.created_at} for x in audit_rows],
+        "truncated": export_truncated,
         "privacy_requests": [{"id": str(x.id), "type": x.request_type, "status": x.status,
             "reason": x.reason, "created_at": x.created_at, "review_note": x.review_note,
             "reviewed_at": x.reviewed_at} for x in requests],
         "limitations": ["Evidence file contents and other users' private data are excluded; metadata for files uploaded by this account is included.",
             "Review history includes decisions initiated by this account; other reviewers' private notes are excluded.",
             "Audit export includes action names and timestamps, not internal details that may reference other accounts.",
+            "Large evidence, assignment and audit histories are capped at the latest 500 entries per category; see the truncated flags.",
             "Telegram ID identifies an account, not a verified real-world identity."]
     }
 
