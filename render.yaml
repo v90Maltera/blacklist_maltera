@@ -23,7 +23,11 @@ services:
       - key: SUPERADMIN_IDS
         value: "8719553558"
       - key: EVIDENCE_STORAGE_BACKEND
-        value: local
+        value: database
+      - key: EVIDENCE_ENCRYPTION_KEY
+        sync: false
+      - key: EVIDENCE_DATABASE_MAX_BYTES
+        value: "150000000"
 
   - type: web
     name: blacklist-network-bot
