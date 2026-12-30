@@ -246,17 +246,15 @@ async def my_communities(actor: Actor = Depends(current_actor), db: AsyncSession
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True),Community.is_active.is_(True)))).scalars().all()
     result=[]
     for community in rows:
-        admin_ids=(await db.scalars(select(CommunityAdmin.telegram_user_id).where(
-            CommunityAdmin.community_id==community.id,CommunityAdmin.is_active.is_(True)).order_by(CommunityAdmin.telegram_user_id.asc()))).all()
-        result.append({"id":str(community.id),"chat_id":community.telegram_chat_id,"title":community.title,"username":community.username,
-            "network_enabled":community.network_enabled,"alerts_enabled":community.alerts_enabled,
-            "observations_enabled":community.observations_enabled,"alert_categories":community.alert_categories or [],
-            "admin_ids":admin_ids})
+        result.append({"id":str(community.id),"chat_id":community.telegram_chat_id,
+            "title":community.title,"username":community.username,
+            "network_enabled":community.network_enabled,"alerts_enabled":community.alerts_enabled})
     return result
 
 @app.post("/api/v1/my-communities/{community_id}/admins", status_code=201)
 async def add_community_admin(community_id:uuid.UUID,payload:CommunityAdminChange,
     actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_admin(actor)
     community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)).with_for_update())
     if not community: raise HTTPException(404,"Community not found")
     membership=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
@@ -274,6 +272,7 @@ async def add_community_admin(community_id:uuid.UUID,payload:CommunityAdminChang
 @app.delete("/api/v1/my-communities/{community_id}/admins/{telegram_id}")
 async def remove_community_admin(community_id:uuid.UUID,telegram_id:int,
     actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_admin(actor)
     community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)).with_for_update())
     if not community: raise HTTPException(404,"Community not found")
     membership=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
@@ -293,6 +292,7 @@ async def remove_community_admin(community_id:uuid.UUID,telegram_id:int,
 @app.get("/api/v1/my-communities/deliveries")
 async def my_community_deliveries(limit:int=Query(100,ge=1,le=250),
     actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_admin(actor)
     community_ids=(await db.scalars(select(CommunityAdmin.community_id).join(
         Community,Community.id==CommunityAdmin.community_id).where(
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True),
@@ -312,6 +312,7 @@ async def my_community_deliveries(limit:int=Query(100,ge=1,le=250),
 @app.post("/api/v1/my-communities/{community_id}/deliveries/{delivery_id}/retry")
 async def retry_community_delivery(community_id:uuid.UUID,delivery_id:uuid.UUID,
     actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
+    require_network_admin(actor)
     community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)).with_for_update())
     if not community:raise HTTPException(404,"Community not found")
     membership=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
@@ -378,6 +379,8 @@ async def update_community_settings(community_id:uuid.UUID,payload:CommunitySett
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
     if not admin and actor.role!="super_admin": raise HTTPException(403,"Community administrator access required")
     changes=payload.model_dump(exclude_unset=True)
+    if actor.role!="super_admin" and set(changes)-{"alerts_enabled"}:
+        raise HTTPException(403,"Community administrators may only enable or disable alerts")
     if "alert_categories" in changes:
         codes=changes["alert_categories"]
         if not isinstance(codes,list) or len(codes)!=len(set(codes)) or any(not isinstance(code,str) for code in codes):
