@@ -9,7 +9,7 @@
 
 ## 1. Scope
 
-These terms govern access to BLACKLIST NETWORK, its Telegram bot, dashboard and related services (the “Service”). The Service helps participating Telegram communities exchange limited, moderator-reviewed incident alerts about Telegram accounts. It is not a law-enforcement database, identity-verification service, background-check service or guarantee of safety.
+These terms govern access to MALTERA BLACKLIST, its Telegram bot, dashboard and related services (the “Service”). The Service helps participating Telegram communities exchange limited, moderator-reviewed incident alerts about Telegram accounts. It is not a law-enforcement database, identity-verification service, background-check service or guarantee of safety.
 
 By using the Service, you confirm that you are legally permitted to do so and agree to the final published terms. [REQUIRED: define age threshold, territory and any business/community eligibility requirements.]
 

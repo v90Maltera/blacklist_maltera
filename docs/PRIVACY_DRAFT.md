@@ -1,16 +1,9 @@
-# Privacy notice — working draft
+# Superseded privacy draft
 
-BLACKLIST NETWORK processes Telegram account identifiers, group identifiers, observations, incident descriptions, evidence metadata, moderation decisions and delivery records to operate a participating-community warning service.
+This short working draft has been superseded by the maintained, publication-gated document:
 
-The service must clearly identify its operator, lawful basis, contact channel, retention schedule, hosting regions, processors and user-rights process before launch. Evidence must remain private, be access-logged and be deleted according to a published schedule. Community administrators must be told what bot observations are collected and how to disconnect a community.
+- `docs/PRIVACY_NOTICE_DRAFT.md` — full privacy notice draft, data categories, roles, retention, rights workflow and required legal placeholders.
+- `docs/DATA_HANDLING.md` — current engineering data map and implemented privacy controls.
+- `docs/PRODUCTION_READINESS.md` — operator actions and publication gates.
 
-This document is a product draft, not legal advice or a publishable privacy policy. Obtain qualified legal review for each launch jurisdiction.
-
-
-## Implemented privacy controls (engineering baseline)
-
-- Authenticated account export is available at `GET /api/v1/privacy/export`. It includes account-linked incidents, observations and review history, but never exposes private evidence file contents.
-- Account deletion requests can be submitted and tracked through `/api/v1/privacy/requests`. Network moderators review requests; approval records a decision but does not silently erase incident history or trigger an unreviewed destructive operation.
-- Evidence retention cleanup is exposed as an internal-secret-protected cron endpoint: `POST /internal/retention/purge`. Configure `EVIDENCE_RETENTION_DAYS` (default 365; enforced range 30–3650 days) and schedule the endpoint externally.
-- The current purge only removes evidence attached to rejected or revoked incidents, older than the retention period, and with no queued/processing deliveries. Incident decisions, delivery history and audit records remain.
-- This is an engineering baseline, not a complete legal policy. Publish jurisdiction-specific retention periods and a verified deletion execution procedure before launch.
+Do not publish this file or rely on it as the current privacy notice. The generic deletion-request workflow remains decision-only; approval does not execute account-wide deletion or anonymization. Successful appeal handling remains incident-scoped and preserves unrelated complaints and correction/audit history.
