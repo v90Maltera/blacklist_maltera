@@ -1387,6 +1387,9 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
     role_assignment = await db.scalar(select(NetworkRoleAssignment).where(
         NetworkRoleAssignment.telegram_user_id == actor.telegram_id
     ))
+    audit_rows = (await db.scalars(select(AuditEvent).where(
+        AuditEvent.actor_telegram_id == actor.telegram_id
+    ).order_by(AuditEvent.created_at.desc()).limit(501))).all()
     export_truncated = {
         "uploaded_evidence_metadata": len(uploaded_evidence) > 500,
         "incident_assignments": len(assignments) > 500,
@@ -1395,9 +1398,6 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
     uploaded_evidence = uploaded_evidence[:500]
     assignments = assignments[:500]
     audit_rows = audit_rows[:500]
-    audit_rows = (await db.scalars(select(AuditEvent).where(
-        AuditEvent.actor_telegram_id == actor.telegram_id
-    ).order_by(AuditEvent.created_at.desc()).limit(501))).all()
     incident_ids = [x.id for x in incidents]
     decisions = []
     if incident_ids:
