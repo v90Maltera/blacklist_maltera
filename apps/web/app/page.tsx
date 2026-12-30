@@ -490,7 +490,7 @@ export default function Home() {
 
   if (pathname === '/owner') {
     const ownedCommunities=communities.filter(c=>c.is_owner);
-    if (!initData || role==='guest') return <main className="shell"><section className="admin-welcome"><div><span className="eyebrow">CRYPT OF MALTERA</span><h1>Проверяем печать доступа…</h1><p>Подтверждаем Telegram-авторизацию владельца.</p></div></section></main>;
+    if (!initData || role==='guest') return <main className="shell"><section className="admin-welcome"><div><span className="eyebrow">СКЛЕП МАЛЬТЕРЫ</span><h1>Проверяем печать доступа…</h1><p>Подтверждаем Telegram-авторизацию владельца.</p></div></section></main>;
     if (!ownedCommunities.length) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>ХРАНИТЕЛЬ СКЛЕПА · ВЛАДЕЛЕЦ СООБЩЕСТВА</small></div></div><a className="admin-back" href="/">В главный зал</a></header><section className="admin-welcome"><div><span className="eyebrow">ПЕЧАТЬ ДОСТУПА</span><h1>Нет доступа</h1><p>Кабинет владельца доступен только создателям подключённых Telegram-сообществ.</p></div></section></main>;
     return <main className="shell admin-shell">
       <header className="top admin-top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>ХРАНИТЕЛЬ СООБЩЕСТВА · СКЛЕП МАЛЬТЕРЫ</small></div></div><a className="admin-back" href="/">← В главный зал</a></header>
