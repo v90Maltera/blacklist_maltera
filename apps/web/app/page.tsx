@@ -94,7 +94,7 @@ export default function Home() {
   const headers=useCallback((extra:Record<string,string>={})=>({'X-Telegram-Init-Data':initData,...extra}),[initData]);
   const loadData=useCallback(async()=>{
     if(!initData)return;
-    if(!API_CONFIGURED){setError('API сервиса ещё не подключён. Панель будет доступна после настройки серверной части.');return;}
+    if(!API_CONFIGURED){setError('Склеп пока не связан с центральными архивами. Доступ откроется после подключения серверной части.');return;}
     const h=headers();
     const [meRes,statsRes,communityRes,mineRes,categoryRes,communityOverviewRes,privacyRes,accountIncidentsRes,communityDeliveriesRes]=await Promise.all([
       fetch(API+'/api/v1/me',{headers:h}),fetch(API+'/api/v1/overview',{headers:h}),
@@ -152,9 +152,9 @@ export default function Home() {
   useEffect(()=>{
     const app=window.Telegram?.WebApp;
     if(app?.initData){app.ready();app.expand();setInitData(app.initData)}
-    else setError('Откройте приложение через Telegram для авторизации.');
+    else setError('Врата Склепа открываются через Telegram. Вернитесь к боту и войдите через приложение.');
   },[]);
-  useEffect(()=>{loadData().catch(e=>setError(e.message||'Ошибка загрузки'))},[loadData]);
+  useEffect(()=>{loadData().catch(e=>setError(e.message||'Шёпот из архивов не удалось прочесть'))},[loadData]);
   useEffect(()=>{if(pathname==='/admin'&&role!=='guest'&&!MOD_ROLES.includes(role))window.location.replace('/')},[pathname,role]);
 
   async function loadMoreIncidents(){
@@ -162,15 +162,15 @@ export default function Home() {
     setLoadingMoreIncidents(true);setError('');
     try{
       const r=await fetch(API+'/api/v1/incidents?limit=100&offset='+incidents.length,{headers:headers()});
-      if(!r.ok)throw new Error('Не удалось загрузить следующую страницу очереди');
+      if(!r.ok)throw new Error('Не удалось открыть следующую страницу архива. Попробуйте ещё раз.');
       const rows:Incident[]=await r.json();
       setIncidents(current=>{const known=new Set(current.map(item=>item.reference));return [...current,...rows.filter(item=>!known.has(item.reference))]});
       setIncidentsHasMore(rows.length===100);
-    }catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки очереди')}
+    }catch(e){setError(e instanceof Error?e.message:'Шёпот из архивов не удалось прочесть очереди')}
     finally{setLoadingMoreIncidents(false)}
   }
 
-  const statusLabel=(value:string)=>({pending:'Ожидает проверки',under_review:'На доработке',disputed:'Оспаривается',approved:'Одобрено',rejected:'Отклонено',revoked:'Отозвано'}[value]||value);
+  const statusLabel=(value:string)=>({pending:'Ожидает обряда проверки',under_review:'Возвращено на доработку',disputed:'Оспаривается · повторная проверка',approved:'Подтверждено хранителями',rejected:'Не подтверждено',revoked:'Отозвано отправителемо из архива'}[value]||value);
   const categoryLabel=(value:string)=>categories.find(x=>x.code===value)?.label||value;
   const statusPriority=(value:string)=>({disputed:0,pending:1,under_review:2,approved:3,rejected:4,revoked:5}[value]??6);
   const selectedCategory=categories.find(item=>item.code===category);
@@ -191,31 +191,31 @@ export default function Home() {
     e.preventDefault();setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/privacy/requests',{method:'POST',body:JSON.stringify({request_type:'deletion',reason:privacyReason.trim()||null})});
       setPrivacyReason('');setNotice('Запрос на удаление данных отправлен на проверку. Данные пока не удалены.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось отправить запрос')}
+    catch(e){setError(e instanceof Error?e.message:'Послание не дошло до хранителей. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function withdrawPrivacyRequest(row:PrivacyRequestRow){
     if(!window.confirm('Отозвать запрос на удаление данных?'))return;
     setBusy(true);setError('');setNotice('');
-    try{await request('/api/v1/privacy/requests/'+row.id,{method:'DELETE'});setNotice('Запрос отозван. Данные не удалялись.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать запрос')}
+    try{await request('/api/v1/privacy/requests/'+row.id,{method:'DELETE'});setNotice('Запрос отозван. Записи остались в архиве — ничего не удалялось.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать послание. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function exportPrivacyData(){
     setBusy(true);setError('');setNotice('');
     try{const data=await request('/api/v1/privacy/export');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
       const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='maltera-blacklist-data-export.json';document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60_000);
-      setNotice('Экспорт личных данных подготовлен.')}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось подготовить экспорт')}
+      setNotice('Летопись данных подготовлена и сохранена на ваше устройство.')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось собрать вашу летопись. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function reviewPrivacyRequest(row:any,decision:'approve'|'reject'){
     const note=window.prompt(decision==='approve'?'Комментарий к одобрению запроса (не означает автоматическое удаление данных).':'Причина отклонения запроса.','');
-    if(note===null||note.trim().length<10){if(note!==null)setError('Комментарий должен содержать не менее 10 символов.');return}
+    if(note===null||note.trim().length<10){if(note!==null)setError('Хранителям нужно основание: добавьте не менее 10 символов.');return}
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/privacy/requests/'+row.id+'/review',{method:'POST',body:JSON.stringify({decision,note:note.trim()})});
-      setNotice(decision==='approve'?'Запрос одобрен к отдельной проверенной процедуре исполнения.':'Запрос отклонён.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось рассмотреть запрос')}
+      setNotice(decision==='approve'?'Запрос одобрен. Он ожидает отдельной проверенной процедуры исполнения.':'Хранители отклонили запрос.');await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось внести решение в книгу хранителей. Повторите попытку.')}
     finally{setBusy(false)}
   }
 
@@ -223,7 +223,7 @@ export default function Home() {
     e.preventDefault();setBusy(true);setError('');setNotice('');
     try{
       await request('/api/v1/categories',{method:'POST',body:JSON.stringify({code:newCategoryCode.trim().toLowerCase(),label:newCategoryLabel.trim(),description:newCategoryDescription.trim(),requires_evidence:newCategoryRequiresEvidence,sort_order:100})});
-      setNewCategoryCode('');setNewCategoryLabel('');setNewCategoryDescription('');setNotice('Категория добавлена.');await loadData();
+      setNewCategoryCode('');setNewCategoryLabel('');setNewCategoryDescription('');setNotice('Новая глава внесена в реестр.');await loadData();
     }catch(e){setError(e instanceof Error?e.message:'Не удалось добавить категорию')}
     finally{setBusy(false)}
   }
@@ -231,13 +231,13 @@ export default function Home() {
     const label=window.prompt('Название категории',item.label);if(label===null||label.trim().length<2)return;
     const description=window.prompt('Описание категории',item.description||'');if(description===null)return;
     setBusy(true);setError('');setNotice('');
-    try{await request('/api/v1/categories/'+item.code,{method:'PATCH',body:JSON.stringify({label:label.trim(),description:description.trim()})});setNotice('Категория обновлена.');await loadData()}
+    try{await request('/api/v1/categories/'+item.code,{method:'PATCH',body:JSON.stringify({label:label.trim(),description:description.trim()})});setNotice('Глава архива обновлена.');await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось изменить категорию')}
     finally{setBusy(false)}
   }
   async function toggleCategory(item:Category){
     setBusy(true);setError('');setNotice('');
-    try{await request('/api/v1/categories/'+item.code,{method:'PATCH',body:JSON.stringify({is_active:!item.is_active})});setNotice(item.is_active?'Категория архивирована.':'Категория восстановлена.');await loadData()}
+    try{await request('/api/v1/categories/'+item.code,{method:'PATCH',body:JSON.stringify({is_active:!item.is_active})});setNotice(item.is_active?'Глава перенесена в закрытый архив.':'Глава возвращена из архива.');await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось изменить категорию')}
     finally{setBusy(false)}
   }
@@ -254,7 +254,7 @@ export default function Home() {
     if(!window.confirm('Подтвердить: '+verb+' группу «'+c.title+'»?'))return;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/network/communities/'+c.id+'/'+decision,{method:'POST'});
-      setNotice(decision==='approve'?'Сообщество подключено к MALTERA BLACKLIST.':'Заявка группы отклонена.');await loadData();
+      setNotice(decision==='approve'?'Сообщество принято в Склеп Мальтеры.':'Заявка сообщества отклонена хранителями.');await loadData();
     }catch(e){setError(e instanceof Error?e.message:'Не удалось обработать заявку группы')}
     finally{setBusy(false)}
   }
@@ -262,13 +262,13 @@ export default function Home() {
   async function grantRole(e:FormEvent){
     e.preventDefault();setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/network/roles',{method:'POST',body:JSON.stringify({telegram_id:Number(roleTelegramId),role:roleValue})});
-      setRoleTelegramId('');setNotice('Роль назначена. Пользователь получит новые права при следующем запросе к API.');await loadData()}
+      setRoleTelegramId('');setNotice('Новая роль внесена в книгу полномочий. Права вступят в силу при следующем обращении к архиву.');await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось назначить роль')}
     finally{setBusy(false)}
   }
   async function revokeRole(telegramId:number){
     setBusy(true);setError('');setNotice('');
-    try{await request('/api/v1/network/roles/'+telegramId,{method:'DELETE'});setNotice('Роль снята.');await loadData()}
+    try{await request('/api/v1/network/roles/'+telegramId,{method:'DELETE'});setNotice('Полномочия отозваны.');await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось снять роль')}
     finally{setBusy(false)}
   }
@@ -277,7 +277,7 @@ export default function Home() {
     if(!window.confirm((value?'Включить ':'Отключить ')+label+' для «'+c.title+'»?'))return;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/network/communities/'+c.id+'/settings',{method:'POST',body:JSON.stringify({[key]:value})});
-      setNotice('Настройки сообщества обновлены.');await loadData()}
+      setNotice('Печати и настройки сообщества обновлены.');await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось изменить настройки сообщества')}
     finally{setBusy(false)}
   }
@@ -286,7 +286,7 @@ export default function Home() {
     if(!window.confirm('Повторно отправить уведомление '+row.incident_reference+' в сообщество «'+row.community_title+'»?'))return;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+row.community_id+'/deliveries/'+row.id+'/retry',{method:'POST'});
-      setNotice('Уведомление возвращено в очередь отправки.');await loadData()}
+      setNotice('Послание возвращено в очередь отправки.');await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось повторить отправку')}
     finally{setBusy(false)}
   }
@@ -296,7 +296,7 @@ export default function Home() {
     if(!/^\d{4,15}$/.test(raw)){setError('Введи числовой Telegram ID от 4 до 15 цифр.');return}
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/admins',{method:'POST',body:JSON.stringify({telegram_id:Number(raw)})});
-      setCommunityAdminInputs(v=>({...v,[c.id]:''}));setNotice('Администратор сообщества добавлен.');await loadData()}
+      setCommunityAdminInputs(v=>({...v,[c.id]:''}));setNotice('Хранитель сообщества добавлен.');await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось добавить администратора')}
     finally{setBusy(false)}
   }
@@ -304,7 +304,7 @@ export default function Home() {
     if(!window.confirm('Снять права администратора сообщества у Telegram ID '+telegramId+'?'))return;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/admins/'+telegramId,{method:'DELETE'});
-      setNotice('Права администратора сняты.');await loadData()}
+      setNotice('Полномочия хранителя сообщества сняты.');await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось снять права администратора')}
     finally{setBusy(false)}
   }
@@ -312,7 +312,7 @@ export default function Home() {
   async function updateCommunity(c:Community,key:'network_enabled'|'alerts_enabled'|'observations_enabled',value:boolean){
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/settings',{method:'POST',body:JSON.stringify({[key]:value})});
-      setNotice('Настройки сообщества обновлены.');await loadData()}
+      setNotice('Печати и настройки сообщества обновлены.');await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось обновить настройки')}
     finally{setBusy(false)}
   }
@@ -365,8 +365,8 @@ export default function Home() {
   }
   async function uploadEvidence(reference:string,file:File){
     setBusy(true);setError('');setNotice('');
-    try{const data=new FormData();data.append('file',file);await request('/api/v1/evidence/'+reference,{method:'POST',body:data});setNotice('Доказательство добавлено к '+reference);await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить файл')}
+    try{const data=new FormData();data.append('file',file);await request('/api/v1/evidence/'+reference,{method:'POST',body:data});setNotice('Свидетельство приложено к записи '+reference);await loadData()}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить свидетельство в архиве.')}
     finally{setBusy(false)}
   }
   async function assignIncident(reference:string,targetTelegramId?:number){
@@ -388,7 +388,7 @@ export default function Home() {
   async function openIncident(reference:string){
     setError('');
     try{const data=await request('/api/v1/incidents/'+reference+'/details');setSelected(data);setReviewReason('');setPublicSummary(data.public_summary||'')}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось открыть заявку')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось открыть архивное дело.')}
   }
   async function review(decision:'approved'|'rejected'|'under_review'){
     if(!selected)return;
@@ -400,7 +400,7 @@ export default function Home() {
       await request('/api/v1/incidents/'+selected.reference+'/review',{method:'POST',body:JSON.stringify({
         decision,reason:reviewReason,public_summary:decision==='approved'?publicSummary:null
       })});
-      setNotice('Решение сохранено: '+selected.reference);setSelected(null);await loadData();
+      setNotice('Решение хранителей внесено в книгу: '+selected.reference);setSelected(null);await loadData();
     }catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить решение')}
     finally{setBusy(false)}
   }
@@ -410,24 +410,24 @@ export default function Home() {
     if(!window.confirm(action+'\n\nЗаявка: '+selected.reference+'\n\nРешение и основание будут сохранены в журнале аудита.'))return;
     setBusy(true);setError('');
     try{await request('/api/v1/incidents/'+selected.reference+'/resolve-dispute?decision='+decision+'&reason='+encodeURIComponent(reviewReason),{method:'POST'});
-      setNotice('Оспаривание рассмотрено.');setSelected(null);await loadData()}
+      setNotice('Обряд повторной проверки завершён. Решение внесено в летопись.');setSelected(null);await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось рассмотреть оспаривание')}
     finally{setBusy(false)}
   }
   async function findAppealRecords(){
     setAppealLookupBusy(true);setError('');setNotice('');setAppealLookupResult(null);
-    try{const value=appealIdentifier.trim();if(!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(value))throw new Error('Укажи корректный Telegram ID или @username.');
+    try{const value=appealIdentifier.trim();if(!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(value))throw new Error('Укажи верный Telegram ID или @username — без точного знака архив не найдёт нужную тень.');
       const data=await request('/api/v1/lookup?identifier='+encodeURIComponent(value.replace(/^@/,'')));
       setAppealLookupResult(data);
-      if(!data.matches?.length)setNotice('По этому аккаунту нет записей, доступных для апелляции.');
-    }catch(e){setError(e instanceof Error?e.message:'Не удалось найти жалобы')}
+      if(!data.matches?.length)setNotice('В архиве нет записей этого аккаунта, которые можно оспорить.');
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось отыскать записи в архиве.')}
     finally{setAppealLookupBusy(false)}
   }
 
   async function appeal(reference:string){
     const reason=appealReasons[reference]||'';const proof=appealEvidence[reference];if(busy)return;setBusy(true);setError('');setNotice('');
     try{
-      if(!proof)throw new Error('Для апелляции обязательно приложи доказательство.');
+      if(!proof)throw new Error('Для обращения к хранителям обязательно приложи свидетельство.');
       const data=new FormData();data.append('file',proof);
       await request('/api/v1/evidence/'+reference,{method:'POST',body:data});
       const submitted=await request('/api/v1/incidents/'+reference+'/appeal',{method:'POST',body:JSON.stringify({reason})});
@@ -440,7 +440,7 @@ export default function Home() {
   async function downloadEvidence(item:Evidence){
     try{
       const r=await fetch(API+'/api/v1/evidence/'+item.id,{headers:headers()});
-      if(!r.ok)throw new Error('Нет доступа к файлу');
+      if(!r.ok)throw new Error('Печать доступа не позволяет открыть это свидетельство.');
       const blob=await r.blob();
       const url=URL.createObjectURL(blob);
       const a=document.createElement('a');
@@ -452,21 +452,21 @@ export default function Home() {
       a.remove();
       // Keep the object URL alive long enough for the browser to start the download.
       window.setTimeout(()=>URL.revokeObjectURL(url),60_000);
-    }catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки файла')}
+    }catch(e){setError(e instanceof Error?e.message:'Шёпот из архивов не удалось прочесть файла')}
   }
 
 
   if (pathname === '/owner') {
     const ownedCommunities=communities.filter(c=>c.is_owner);
-    if (!initData || role==='guest') return <main className="shell"><section className="admin-welcome"><div><span className="eyebrow">CRYPT OF MALTERA</span><h1>Проверяем доступ…</h1><p>Подтверждаем Telegram-авторизацию владельца.</p></div></section></main>;
-    if (!ownedCommunities.length) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>COMMUNITY OWNER CABINET</small></div></div><a className="admin-back" href="/">На главную</a></header><section className="admin-welcome"><div><span className="eyebrow">ACCESS CONTROL</span><h1>Нет доступа</h1><p>Кабинет владельца доступен только создателям подключённых Telegram-сообществ.</p></div></section></main>;
+    if (!initData || role==='guest') return <main className="shell"><section className="admin-welcome"><div><span className="eyebrow">CRYPT OF MALTERA</span><h1>Проверяем печать доступа…</h1><p>Подтверждаем Telegram-авторизацию владельца.</p></div></section></main>;
+    if (!ownedCommunities.length) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>ХРАНИТЕЛЬ СКЛЕПА · ВЛАДЕЛЕЦ СООБЩЕСТВА</small></div></div><a className="admin-back" href="/">В главный зал</a></header><section className="admin-welcome"><div><span className="eyebrow">ACCESS CONTROL</span><h1>Нет доступа</h1><p>Кабинет владельца доступен только создателям подключённых Telegram-сообществ.</p></div></section></main>;
     return <main className="shell admin-shell">
-      <header className="top admin-top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · COMMUNITY OWNER</small></div></div><a className="admin-back" href="/">← На главную</a></header>
+      <header className="top admin-top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · COMMUNITY OWNER</small></div></div><a className="admin-back" href="/">← В главный зал</a></header>
       <section className="admin-welcome"><div><span className="eyebrow">COMMUNITY OPERATIONS</span><h1>Кабинет владельца</h1><p>Управляй только своими сообществами, локальными администраторами, наблюдением и уведомлениями.</p></div><span className="admin-role">OWNER</span></section>
       {error&&<div className="error" role="alert" aria-live="assertive">{error}</div>}{notice&&<div className="notice" role="status" aria-live="polite">{notice}</div>}
-      <section className="panel"><div className="panel-title"><div><h2><Building2/> Сообщества под управлением</h2><p>Настройки владельца, локальные администраторы, наблюдение и уведомления.</p></div><span className="count">{ownedCommunities.length}</span></div>
+      <section className="panel"><div className="panel-title"><div><h2><Building2/> Залы сообщества под управлением</h2><p>Настройки владельца, локальные администраторы, наблюдение и уведомления.</p></div><span className="count">{ownedCommunities.length}</span></div>
       {communities.filter(c=>c.is_owner).length?communities.filter(c=>c.is_owner).map(c=><div className="community-card" key={c.id}>
-        <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id} · {c.is_owner?'Владелец сообщества':'Администратор сообщества'}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
+        <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id} · {c.is_owner?'Владелец сообщества':'Хранитель сообщества'}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
         {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения главным администратором MALTERA BLACKLIST.</p>:null}
         {c.network_enabled&&communityMetrics[c.id]?<div className="community-metrics">
           <div><small>Подтверждённых скамеров в сообществе</small><b>{communityMetrics[c.id].confirmed_scammer_accounts}</b></div>
@@ -484,12 +484,12 @@ export default function Home() {
   }
 
   if (pathname === '/admin') {
-    if (!MOD_ROLES.includes(role)) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · SECURITY OPERATIONS</small></div></div><a className="admin-back" href="/">На главную</a></header><section className="admin-welcome"><div><span className="eyebrow">ACCESS CONTROL</span><h1>{role==='guest'?'Проверяем доступ…':'Доступ запрещён'}</h1><p>{role==='guest'?'Подтверждаем Telegram-авторизацию.':'Эта страница доступна только администраторам и модераторам сети.'}</p></div></section></main>;
+    if (!MOD_ROLES.includes(role)) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · SECURITY OPERATIONS</small></div></div><a className="admin-back" href="/">В главный зал</a></header><section className="admin-welcome"><div><span className="eyebrow">ACCESS CONTROL</span><h1>{role==='guest'?'Проверяем печать доступа…':'Врата закрыты'}</h1><p>{role==='guest'?'Сверяем знак Telegram с книгой доступа.':'В этот зал допускаются только хранители и модераторы Склепа.'}</p></div></section></main>;
     return <main className="shell admin-shell">
-    <header className="top admin-top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>ЦЕНТР УПРАВЛЕНИЯ СЕТЬЮ · СКЛЕП</small></div></div><a className="admin-back" href="/">← На главную</a></header>
+    <header className="top admin-top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>ЦЕНТР УПРАВЛЕНИЯ СЕТЬЮ · СКЛЕП</small></div></div><a className="admin-back" href="/">← В главный зал</a></header>
     <section className="admin-welcome"><div><span className="eyebrow">SECURITY OPERATIONS · CONTROL ROOM</span><h1>Панель управления</h1><p>Модерация, сообщества и контроль сетевых операций в одном месте.</p></div><span className="admin-role">{role.replaceAll('_',' ').toUpperCase()}</span></section>
     <nav className="admin-nav">
-      {['super_admin','network_admin'].includes(role)?<a href="#communities">Сообщества сети</a>:null}
+      {['super_admin','network_admin'].includes(role)?<a href="#communities">Залы сообщества сети</a>:null}
       {role==='super_admin'?<a href="#approvals">Заявки групп</a>:null}
       {['super_admin','network_admin'].includes(role)?<a href="#categories">Категории</a>:null}
       {MOD_ROLES.includes(role)?<a href="#moderation">Модерация</a>:null}{MOD_ROLES.includes(role)?<a href="#privacy-queue">Запросы на удаление</a>:null}
@@ -498,14 +498,14 @@ export default function Home() {
       {['super_admin','network_admin'].includes(role)?<a href="#audit">Журнал</a>:null}
     </nav>
     <section className="admin-summary">
-      <article><small>Сообщества сети</small><b>{stats?.connected_communities??'—'}</b></article>
+      <article><small>Залы сообщества сети</small><b>{stats?.connected_communities??'—'}</b></article>
       <article><small>Подтверждённые аккаунты</small><b>{stats?.approved_accounts??'—'}</b></article>
       <article><small>Ожидают модерации</small><b>{stats?.pending_reviews??'—'}</b></article>
       <article><small>Уведомления в очереди</small><b>{stats?.queued_alerts??'—'}</b></article>
     </section>
     {error&&<div className="error" role="alert" aria-live="assertive">{error}</div>}{notice&&<div className="notice" role="status" aria-live="polite">{notice}</div>}
     {['super_admin','network_admin'].includes(role)&&<section id="communities" className="panel network-community-panel">
-      <div className="panel-title"><div><h2><Network/> Сообщества сети</h2><p>Централизованное управление участием, наблюдением и предупреждениями.</p></div><span className="count">{networkCommunities.length}</span></div>
+      <div className="panel-title"><div><h2><Network/> Залы сообщества сети</h2><p>Централизованное управление участием, наблюдением и предупреждениями.</p></div><span className="count">{networkCommunities.length}</span></div>
       {networkCommunities.length?networkCommunities.map(c=><div className="network-community-row" key={c.id}>
         <div className="network-community-head"><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id} · администраторов {c.admin_ids.length} · наблюдалось аккаунтов {c.observed_accounts}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'В СЕТИ':'ОТКЛЮЧЕНО'}</span></div>
         <div className="network-community-controls">
@@ -529,26 +529,26 @@ export default function Home() {
     {role==='super_admin'&&<section id="approvals" className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
       {pendingCommunities.length?pendingCommunities.map(c=><div className="community-approval" key={c.id}><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id}</small><small>Администраторы: {(c.admin_ids||[]).join(', ')||'ожидается синхронизация'}</small></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>approveCommunity(c,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>approveCommunity(c,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых заявок на подключение нет.</p>}
     </section>}
-    {MOD_ROLES.includes(role)&&<section id="privacy-queue" className="panel"><div className="panel-title"><div><h2><ShieldCheck/> Запросы на удаление данных</h2><p>Проверка запросов пользователей. Одобрение фиксирует решение, но не запускает автоматическое удаление.</p></div><span className="count">{pendingPrivacyRequests.length}</span></div>
-      {pendingPrivacyRequests.length?pendingPrivacyRequests.map(row=><div className="privacy-row" key={row.id}><div><b>Telegram ID {row.telegram_id}</b><small>{row.type} · {new Date(row.created_at).toLocaleString('ru-RU')}</small><p>{row.reason||'Пользователь не добавил пояснение.'}</p></div><div className="privacy-row-actions"><button className="small approve" disabled={busy} onClick={()=>reviewPrivacyRequest(row,'approve')}>Одобрить</button><button className="small reject" disabled={busy} onClick={()=>reviewPrivacyRequest(row,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых запросов нет.</p>}
+    {MOD_ROLES.includes(role)&&<section id="privacy-queue" className="panel"><div className="panel-title"><div><h2><ShieldCheck/> Послания об удалении данных</h2><p>Проверка запросов пользователей. Одобрение фиксирует решение, но не запускает автоматическое удаление.</p></div><span className="count">{pendingPrivacyRequests.length}</span></div>
+      {pendingPrivacyRequests.length?pendingPrivacyRequests.map(row=><div className="privacy-row" key={row.id}><div><b>Telegram ID {row.telegram_id}</b><small>{row.type} · {new Date(row.created_at).toLocaleString('ru-RU')}</small><p>{row.reason||'Пользователь не добавил пояснение.'}</p></div><div className="privacy-row-actions"><button className="small approve" disabled={busy} onClick={()=>reviewPrivacyRequest(row,'approve')}>Одобрить</button><button className="small reject" disabled={busy} onClick={()=>reviewPrivacyRequest(row,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых посланий от странников нет.</p>}
     </section>}
     {MOD_ROLES.includes(role)&&<section id="moderation" className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Две независимые очереди: первичные жалобы и апелляции.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
       {moderatorOverview?<div className="moderator-metrics">
         <div><small>Новые жалобы</small><b>{moderatorOverview.pending}</b></div>
-        <div><small>На доработке</small><b>{moderatorOverview.under_review}</b></div>
+        <div><small>Возвращено на доработку</small><b>{moderatorOverview.under_review}</b></div>
         <div><small>Апелляции</small><b>{moderatorOverview.disputed}</b></div>
         <div><small>Мои решения</small><b>{moderatorOverview.my_decisions}</b></div>
-        <div><small>Одобрено мной</small><b>{moderatorOverview.my_approvals}</b></div>
-        <div><small>Отклонено мной</small><b>{moderatorOverview.my_rejections}</b></div>
+        <div><small>Подтверждено хранителями мной</small><b>{moderatorOverview.my_approvals}</b></div>
+        <div><small>Не подтверждено мной</small><b>{moderatorOverview.my_rejections}</b></div>
         <div><small>Назначено мне</small><b>{moderatorOverview.my_assigned}</b></div>
         <div><small>Без ответственного</small><b>{moderatorOverview.unassigned}</b></div>
       </div>:null}
       <div className="moderation-tabs"><button className={moderationTab==='complaints'?'active':''} onClick={()=>{setModerationTab('complaints');setSelected(null);setIncidentStatusFilter('actionable')}}>Жалобы <span>{incidents.filter(x=>x.status!=='disputed'&&['pending','under_review'].includes(x.status)).length}</span></button><button className={moderationTab==='appeals'?'active':''} onClick={()=>{setModerationTab('appeals');setSelected(null);setIncidentStatusFilter('disputed')}}>Апелляции <span>{incidents.filter(x=>x.status==='disputed').length}</span></button></div>
-      <div className="moderation-filters"><input aria-label="Поиск заявок" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Поиск по номеру, Telegram ID, категории или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">На доработке</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Отозваны</option></select><select aria-label="Фильтр по ответственному" value={incidentAssignmentFilter} onChange={e=>setIncidentAssignmentFilter(e.target.value)}><option value="all">Все ответственные</option><option value="mine">Назначено мне</option><option value="unassigned">Без ответственного</option></select><span>{filteredIncidents.length} из {incidents.length} загружено{incidentsHasMore?' · есть ещё':''}</span></div>
-      <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small>{x.assigned_to_telegram_id?<small>Ответственный: {x.assigned_to_telegram_id}</small>:<small className="unassigned-label">Не назначено</small>}<ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'Нет заявок по выбранным фильтрам.':'Очередь пуста.'}</p>}{incidentsHasMore&&<button className="queue-more" disabled={loadingMoreIncidents} onClick={loadMoreIncidents}>{loadingMoreIncidents?'Загрузка…':'Загрузить ещё 100'}</button>}</div>
+      <div className="moderation-filters"><input aria-label="Поиск по архиву" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Найти дело по номеру, Telegram ID, главе или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">Возвращено на доработку</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Отозвано отправителемы</option></select><select aria-label="Фильтр по ответственному" value={incidentAssignmentFilter} onChange={e=>setIncidentAssignmentFilter(e.target.value)}><option value="all">Все ответственные</option><option value="mine">Назначено мне</option><option value="unassigned">Без ответственного</option></select><span>{filteredIncidents.length} из {incidents.length} загружено{incidentsHasMore?' · есть ещё':''}</span></div>
+      <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small>{x.assigned_to_telegram_id?<small>Ответственный: {x.assigned_to_telegram_id}</small>:<small className="unassigned-label">Не назначено</small>}<ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'По этим печатям в архиве ничего не найдено.':'В этой части архива пока тихо.'}</p>}{incidentsHasMore&&<button className="queue-more" disabled={loadingMoreIncidents} onClick={loadMoreIncidents}>{loadingMoreIncidents?'Считываем древние записи…':'Открыть следующие 100 записей'}</button>}</div>
       {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{statusLabel(selected.status)}</span></div>
         <div className="detail-facts"><span>Telegram ID <b>{selected.telegram_id}</b></span><span>Категория <b>{categoryLabel(selected.category)}</b></span></div>
-        <div className="assignment-panel"><div><b>Ответственный модератор</b><small>{selected.assignments?.find(item=>item.is_active)?'Telegram ID '+selected.assignments.find(item=>item.is_active)?.assigned_to_telegram_id:'Дело пока не назначено'}</small></div>
+        <div className="assignment-panel"><div><b>Ответственный модератор</b><small>{selected.assignments?.find(item=>item.is_active)?'Telegram ID '+selected.assignments.find(item=>item.is_active)?.assigned_to_telegram_id:'У дела пока нет назначенного хранителя'}</small></div>
           <button className="small secondary" disabled={busy} onClick={()=>assignIncident(selected.reference)}>Взять в работу</button>
           {['network_admin','senior_moderator','super_admin'].includes(role)?<div className="assignment-manager"><input inputMode="numeric" maxLength={15} placeholder="ID другого модератора" value={assignmentTarget} onChange={e=>setAssignmentTarget(e.target.value.replace(/\D/g,'').slice(0,15))}/><button className="small secondary" disabled={busy||!/\d{1,15}/.test(assignmentTarget)} onClick={()=>assignIncident(selected.reference,Number(assignmentTarget))}>Назначить</button></div>:null}
           {selected.assignments?.some(item=>item.is_active)?<button className="small danger-outline" disabled={busy} onClick={()=>unassignIncident(selected.reference)}>Снять назначение</button>:null}
@@ -595,22 +595,22 @@ export default function Home() {
   }
 
   return <main className="shell">
-    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · SECURITY DIVISION</small></div></div>{communities.some(c=>c.is_owner)&&<a className="admin-entry" href="/owner"><Building2 size={14}/> Кабинет владельца</a>}{MOD_ROLES.includes(role)&&<a className="admin-entry" href="/admin"><ShieldCheck size={14}/> Админ-панель</a>}<span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
-    <section className="hero"><div className="eyebrow">CRYPT OF MALTERA · SECURITY DIVISION</div><h1>Добро пожаловать в Склеп Мальтеры.</h1><p>Централизованный реестр предупреждений о подозрительных Telegram-аккаунтах. Мы проверяем факты, а не устанавливаем личность человека.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
+    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>СКЛЕП МАЛЬТЕРЫ · ЗАГРОБНЫЙ МИР</small></div></div>{communities.some(c=>c.is_owner)&&<a className="admin-entry" href="/owner"><Building2 size={14}/> Кабинет владельца</a>}{MOD_ROLES.includes(role)&&<a className="admin-entry" href="/admin"><ShieldCheck size={14}/> Админ-панель</a>}<span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
+    <section className="hero"><div className="eyebrow">✧ СКЛЕП МАЛЬТЕРЫ · ЗАЛ ПАМЯТИ ✧</div><h1>Добро пожаловать в Склеп Мальтеры.</h1><p>За порогом живого мира хранятся свидетельства обмана. Здесь покоятся только подтверждённые истории, а каждая тень проходит проверку хранителей.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Печать центральной модерации</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
     {error&&<div className="error" role="alert" aria-live="assertive">{error}</div>}{notice&&<div className="notice" role="status" aria-live="polite">{notice}</div>}
     <section className="stats stats-compact">
-      <article><Users/><small>Сообщества</small><b>{stats?.connected_communities??'—'}</b></article>
-      <article><ShieldCheck/><small>Скамеров в базе</small><b>{stats?.approved_accounts??'—'}</b></article>
+      <article><Users/><small>Залы сообщества</small><b>{stats?.connected_communities??'—'}</b></article>
+      <article><ShieldCheck/><small>Подтверждённые тени</small><b>{stats?.approved_accounts??'—'}</b></article>
     </section>
 
-    <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка аккаунта</h2><p>Поиск только по подтверждённой базе сети.</p></div></div>
+    <section className="panel"><div className="panel-title"><div><h2><Fingerprint/> Проверка тени</h2><p>Поиск только по подтверждённой базе сети.</p></div></div>
       <div className="lookup"><input placeholder="Введите Telegram ID или @username" value={id} onChange={e=>setId(e.target.value.trim())}/><button disabled={!initData||!/^(?:\d{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})$/.test(id.trim())} onClick={lookup}><Search size={16}/> Проверить аккаунт</button></div>
       {result&&<div className="result">{result.telegram_id&&<b>Проверенный Telegram ID: {result.telegram_id}</b>}<b>Найдено записей: {result.matches.length}</b>{!result.matches.length&&<p>Подтверждённых записей в базе не найдено.</p>}{result.matches.map((x:any)=><div className="match" key={x.reference}><span>{x.reference} · {x.category} · {x.status}</span><p>{x.summary||'Нет публичного описания.'}</p></div>)}<small>{result.notice}</small></div>}
     </section>
 
     <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Статус подключения, уведомления и статистика подтверждённых аккаунтов.</p></div><span className="count">{communities.length}</span></div>
       {communities.length?communities.map(c=><div className="community-card" key={c.id}>
-        <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id} · {c.is_owner?'Владелец сообщества':'Администратор сообщества'}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
+        <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id} · {c.is_owner?'Владелец сообщества':'Хранитель сообщества'}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
         {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения главным администратором MALTERA BLACKLIST.</p>:null}
         {c.network_enabled&&communityMetrics[c.id]?<div className="community-metrics">
           <div><small>Подтверждённых скамеров в сообществе</small><b>{communityMetrics[c.id].confirmed_scammer_accounts}</b></div>
@@ -624,14 +624,14 @@ export default function Home() {
     
 
     <section className="panel"><div className="panel-title"><div><h2><FileText/> Мои заявки</h2><p>История обращений и возможность оспорить запись.</p></div>
-      <button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть':'Новая заявка'}</button></div>
+      <button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть врата':'Новая запись в летопись'}</button></div>
       {showSubmit&&<form className="form-grid" onSubmit={submitIncident}>
         <label>Telegram ID или @username<input value={targetId} onChange={e=>setTargetId(e.target.value)} minLength={4} maxLength={64} pattern="(?:[0-9]{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})" title="Укажи числовой Telegram ID (4–15 цифр) или username (5–32 символа)." required placeholder="123456789 или @username"/><small>Можно указать ID или username Telegram. Username должен содержать от 5 до 32 символов.</small></label>
         <label>Категория<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.filter(x=>x.is_active).map(x=><option key={x.code} value={x.code}>{x.label}</option>)}</select></label>
         <label className="wide">Описание инцидента<textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={30} maxLength={3000} required placeholder="Опишите проверяемые факты, контекст и обстоятельства (от 30 символов)."/></label>
         <label className="wide upload"> <Paperclip size={16}/> Доказательства: до 6 скриншотов/PDF или одно видео MP4/WebM (до 12 МБ)<input type="file" multiple accept="image/jpeg,image/png,application/pdf,video/mp4,video/webm" onChange={e=>{const files=Array.from(e.target.files||[]);const videos=files.filter(f=>f.type.startsWith('video/'));const tooLarge=files.find(f=>f.size>12*1024*1024);if(files.length>6){setError('Можно приложить не более 6 файлов.');setEvidence([])}else if(videos.length>1||(videos.length===1&&files.length>1)){setError('Видео прикладывается одним файлом, отдельно от скриншотов.');setEvidence([])}else if(tooLarge){setError('Каждый файл должен быть не больше 12 МБ: '+tooLarge.name);setEvidence([])}else{setError('');setEvidence(files)}e.currentTarget.value=''}}/><small>{evidence.length?evidence.map(f=>f.name).join(' · '):'До 6 скриншотов/PDF или одно видео MP4/WebM. До 12 МБ.'}</small></label>
         <p className="form-note wide">{selectedCategory?.requires_evidence?'Для одобрения этой категории модератору понадобится доказательство — его можно приложить сейчас или добавить позже. ':''}Файл можно приложить сейчас или добавить позже. Если форма заполнена неверно, браузер покажет, какое поле нужно исправить. Заявка не создаёт публичного обвинения. До решения сетевого модератора уведомления в группы не отправляются.</p>
-        <button className="wide submit" type="submit" disabled={busy}>{busy?'Отправка…':'Отправить на проверку'}</button>
+        <button className="wide submit" type="submit" disabled={busy}>{busy?'Отправляем послание…':'Передать хранителям'}</button>
       </form>}
       {mine.length?mine.map(x=><div className="my-report" key={x.reference}><div className="report-head"><div><b>{x.reference} · ID {x.telegram_id}</b><small>{categoryLabel(x.category)} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className={'status status-'+x.status}>{statusLabel(x.status)}</span></div><p>{x.description}</p><div className="report-actions"><span><Paperclip size={13}/> {x.evidence_count||0} файлов</span>{(x.evidence_count||0)<6&&(['pending','under_review'].includes(x.status)||(MOD_ROLES.includes(role)&&x.status==='disputed'))&&<label className="attach-more">Добавить доказательство<input type="file" accept="image/jpeg,image/png,application/pdf,video/mp4,video/webm" onChange={e=>{const file=e.target.files?.[0];if(file)uploadEvidence(x.reference,file);e.currentTarget.value=''}}/></label>}</div></div>):<p className="empty">Вы ещё не отправляли заявки.</p>}
     </section>
@@ -644,15 +644,15 @@ export default function Home() {
 
     <section className="panel appeal-center">
       <div className="panel-title"><div><h2><Gavel/> Подать апелляцию</h2><p>Найди запись по своему Telegram ID или username и выбери конкретную жалобу, которую оспариваешь.</p></div></div>
-      <div className="lookup"><input placeholder="Твой Telegram ID или @username" value={appealIdentifier} onChange={e=>setAppealIdentifier(e.target.value.trim())}/><button disabled={appealLookupBusy||!appealIdentifier.trim()} onClick={findAppealRecords}><Search size={16}/>{appealLookupBusy?'Поиск…':'Найти мои жалобы'}</button></div>
+      <div className="lookup"><input placeholder="Твой Telegram ID или @username" value={appealIdentifier} onChange={e=>setAppealIdentifier(e.target.value.trim())}/><button disabled={appealLookupBusy||!appealIdentifier.trim()} onClick={findAppealRecords}><Search size={16}/>{appealLookupBusy?'Поиск…':'Найти мои записи'}</button></div>
       {appealLookupResult&&<div className="appeal-results"><div className="appeal-identity"><b>Аккаунт: {appealLookupResult.telegram_id||'не найден'}</b><small>{appealLookupResult.notice}</small></div>
         {appealLookupResult.matches?.filter((x:any)=>x.status==='approved').length?appealLookupResult.matches.filter((x:any)=>x.status==='approved').map((x:any)=><div className="appeal-record" key={x.reference}><div className="report-head"><div><b>{x.reference}</b><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small></div><span className="status status-approved">Одобрена</span></div><p>{x.summary||'Публичное описание отсутствует.'}</p><label>Почему запись неверна?<textarea value={appealReasons[x.reference]||''} onChange={e=>setAppealReasons(v=>({...v,[x.reference]:e.target.value}))} minLength={20} maxLength={2000} placeholder="Опиши, почему эта жалоба относится к ошибке или неверным сведениям (от 20 символов)."/></label><label className="attach-more">Приложить доказательство<input type="file" required accept="image/jpeg,image/png,application/pdf" onChange={e=>setAppealEvidence(v=>({...v,[x.reference]:e.target.files?.[0]||null}))}/></label><button className="submit" disabled={busy||(appealReasons[x.reference]||'').trim().length<20||!appealEvidence[x.reference]} onClick={()=>appeal(x.reference)}>Подать апелляцию по {x.reference}</button></div>):<p className="empty">Нет одобренных записей, которые можно оспорить. Апелляции по уже оспариваемым и отклонённым записям повторно не принимаются.</p>}
       </div>}
     </section>
 
-    <section className="panel privacy-center"><div className="panel-title"><div><h2><ShieldCheck/> Приватность и данные</h2><p>Скачай сведения, связанные с твоим Telegram-аккаунтом, или отправь запрос на удаление.</p></div><button className="secondary" disabled={busy||!initData} onClick={exportPrivacyData}>Экспортировать мои данные</button></div>
-      <form className="form-grid" onSubmit={createPrivacyRequest}><label className="wide">Причина запроса на удаление (необязательно)<textarea value={privacyReason} onChange={e=>setPrivacyReason(e.target.value)} maxLength={1500} placeholder="Опиши, какие данные или обстоятельства вызывают вопрос."/></label><p className="form-note wide">Запрос будет рассмотрен отдельно. Одобрение не означает автоматическое удаление: записи, необходимые для защиты сообщества и разрешения споров, могут сохраняться в минимизированном виде в соответствии с применимыми требованиями.</p><button className="wide submit" disabled={busy||!initData}>Отправить запрос на удаление</button></form>
-      <div className="privacy-request-list">{privacyRequests.length?privacyRequests.map(row=><div className="privacy-row" key={row.id}><div><b>{row.type==='deletion'?'Запрос на удаление данных':'Запрос данных'}</b><small>{new Date(row.created_at).toLocaleString('ru-RU')}{row.reviewed_at?' · рассмотрен '+new Date(row.reviewed_at).toLocaleString('ru-RU'):''}</small>{row.reason?<p>{row.reason}</p>:null}{row.review_note?<small>Комментарий: {row.review_note}</small>:null}</div><div className="privacy-row-actions"><span className={'status '+(row.status==='approved'?'status-approved':row.status==='rejected'?'status-revoked':'status-pending')}>{({pending:'На рассмотрении',approved:'Одобрен · ждёт исполнения',rejected:'Отклонён',withdrawn:'Отозван'} as Record<string,string>)[row.status]||row.status}</span>{row.status==='pending'?<button className="small danger-outline" disabled={busy} onClick={()=>withdrawPrivacyRequest(row)}>Отозвать</button>:null}</div></div>):<p className="empty">Запросов пока нет.</p>}</div>
+    <section className="panel privacy-center"><div className="panel-title"><div><h2><ShieldCheck/> Летопись и тайны данных</h2><p>Скачай сведения, связанные с твоим Telegram-аккаунтом, или отправь запрос на удаление.</p></div><button className="secondary" disabled={busy||!initData} onClick={exportPrivacyData}>Скачать мою летопись</button></div>
+      <form className="form-grid" onSubmit={createPrivacyRequest}><label className="wide">Причина запроса на удаление (необязательно)<textarea value={privacyReason} onChange={e=>setPrivacyReason(e.target.value)} maxLength={1500} placeholder="Опиши, какие данные или обстоятельства вызывают вопрос."/></label><p className="form-note wide">Запрос будет рассмотрен отдельно. Одобрение не означает автоматическое удаление: записи, необходимые для защиты сообщества и разрешения споров, могут сохраняться в минимизированном виде в соответствии с применимыми требованиями.</p><button className="wide submit" disabled={busy||!initData}>Попросить хранителей об удалении</button></form>
+      <div className="privacy-request-list">{privacyRequests.length?privacyRequests.map(row=><div className="privacy-row" key={row.id}><div><b>{row.type==='deletion'?'Запрос на удаление данных':'Запрос данных'}</b><small>{new Date(row.created_at).toLocaleString('ru-RU')}{row.reviewed_at?' · рассмотрен '+new Date(row.reviewed_at).toLocaleString('ru-RU'):''}</small>{row.reason?<p>{row.reason}</p>:null}{row.review_note?<small>Комментарий: {row.review_note}</small>:null}</div><div className="privacy-row-actions"><span className={'status '+(row.status==='approved'?'status-approved':row.status==='rejected'?'status-revoked':'status-pending')}>{({pending:'У хранителей на рассмотрении',approved:'Одобрено · ожидает исполнения',rejected:'Отклонено хранителями',withdrawn:'Отозвано отправителем'} as Record<string,string>)[row.status]||row.status}</span>{row.status==='pending'?<button className="small danger-outline" disabled={busy} onClick={()=>withdrawPrivacyRequest(row)}>Отозвать</button>:null}</div></div>):<p className="empty">Ваша книга обращений пока пуста.</p>}</div>
     </section>
     <footer>© 2026 MALTERA BLACKLIST · Telegram ID идентифицирует аккаунт, а не личность человека. Отсутствие совпадений не гарантирует безопасность.</footer>
   </main>

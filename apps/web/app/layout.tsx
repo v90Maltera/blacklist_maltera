@@ -4,7 +4,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'MALTERA BLACKLIST · Склеп Мальтеры',
-  description: 'Склеп Мальтеры — централизованный реестр предупреждений о подозрительных Telegram-аккаунтах.',
+  description: 'Склеп Мальтеры — мрачный загробный мир MALTERA BLACKLIST: архив подтверждённых свидетельств, тени мошенников и хранители правды.',
   robots: { index: false, follow: false, noarchive: true },
 };
 
