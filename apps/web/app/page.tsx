@@ -40,7 +40,7 @@ function cryptError(message:string):string {
   return "Архив не смог выполнить действие. Попробуйте ещё раз; если врата снова закроются, обратитесь к хранителям Склепа.";
 }
 const MOD_ROLES = ['network_admin','network_moderator','senior_moderator','super_admin'];
-const roleLabel=(value:string)=>({guest:'странник',user:'пользователь',community_admin:'хранитель сообщества',owner:'владелец сообщества',network_moderator:'хранитель сети',senior_moderator:'старший хранитель',network_admin:'администратор сети',super_admin:'верховный хранитель'}[value]||'странник');
+const roleLabel=(value:string):string=>{const labels:Record<string,string>={guest:'странник',user:'пользователь',community_admin:'хранитель сообщества',owner:'владелец сообщества',network_moderator:'хранитель сети',senior_moderator:'старший хранитель',network_admin:'администратор сети',super_admin:'верховный хранитель'};return labels[value]||'странник'};
 const DEFAULT_CATEGORIES = [
   {code:'impersonation',label:'Имитация личности / проекта',description:'Выдача себя за другого человека или проект.',is_active:true,requires_evidence:true,sort_order:10},
   {code:'payment_fraud',label:'Мошенничество с оплатой',description:'Обман при переводах и оплате.',is_active:true,requires_evidence:true,sort_order:20},
