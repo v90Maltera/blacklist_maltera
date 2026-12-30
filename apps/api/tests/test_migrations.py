@@ -73,3 +73,34 @@ def test_retention_index_migration_is_idempotent():
             item["name"] for item in inspector.get_indexes("evidence_metadata")
         }
     engine.dispose()
+
+CATEGORY_MIGRATION_PATH = Path(__file__).parents[1] / "alembic" / "versions" / "0007_category_catalog.py"
+CATEGORY_SPEC = importlib.util.spec_from_file_location("category_migration", CATEGORY_MIGRATION_PATH)
+CATEGORY_MIGRATION = importlib.util.module_from_spec(CATEGORY_SPEC)
+CATEGORY_SPEC.loader.exec_module(CATEGORY_MIGRATION)
+
+
+def test_category_catalog_migration_seeds_defaults_idempotently():
+    engine = create_engine("sqlite:///:memory:")
+    metadata = MetaData()
+    Table(
+        "incidents", metadata,
+        Column("id", Uuid(), primary_key=True),
+        Column("category", String(64), nullable=False),
+    )
+    with engine.begin() as connection:
+        metadata.create_all(connection)
+        context = MigrationContext.configure(connection)
+        with Operations.context(context):
+            CATEGORY_MIGRATION.upgrade()
+            CATEGORY_MIGRATION.upgrade()
+
+        rows = connection.exec_driver_sql(
+            "SELECT code, is_active, requires_evidence FROM category_definitions ORDER BY sort_order"
+        ).all()
+        assert [row[0] for row in rows] == [
+            "impersonation", "payment_fraud", "phishing",
+            "fake_escrow", "malicious_service", "other",
+        ]
+        assert all(row[1] and row[2] for row in rows)
+    engine.dispose()
