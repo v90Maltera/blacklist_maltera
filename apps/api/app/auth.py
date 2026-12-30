@@ -13,6 +13,25 @@ class Actor:
     first_name: str | None
     role: str
 
+def resolve_actor_role(
+    telegram_id: int,
+    superadmin_ids: set[int],
+    senior_moderator_ids: set[int],
+    network_moderator_ids: set[int],
+    assigned_role: str | None,
+) -> str:
+    """Resolve only network-level roles; community membership never grants staff access."""
+    if telegram_id in superadmin_ids:
+        return "super_admin"
+    if telegram_id in senior_moderator_ids:
+        return "senior_moderator"
+    if telegram_id in network_moderator_ids:
+        return "network_moderator"
+    if assigned_role in {"network_admin", "network_moderator", "senior_moderator"}:
+        return assigned_role
+    return "user"
+
+
 def verify_init_data(raw: str) -> dict:
     try:
         return validate_init_data(raw, settings.bot_token, settings.telegram_init_data_max_age)
@@ -25,18 +44,15 @@ async def current_actor(x_telegram_init_data: str | None = Header(default=None))
         raise HTTPException(401, "Open this app from Telegram to authenticate")
     user = verify_init_data(x_telegram_init_data)
     uid = user["id"]
-    role = "user"
-    if uid in settings.ids(settings.superadmin_ids):
-        role = "super_admin"
-    elif uid in settings.ids(settings.senior_moderator_ids):
-        role = "senior_moderator"
-    elif uid in settings.ids(settings.network_moderator_ids):
-        role = "network_moderator"
-    else:
-        async with SessionLocal() as db:
-            assignment = await db.scalar(select(NetworkRoleAssignment).where(NetworkRoleAssignment.telegram_user_id == uid))
-        if assignment and assignment.role in {"network_admin", "network_moderator", "senior_moderator"}:
-            role = assignment.role
+    async with SessionLocal() as db:
+        assignment = await db.scalar(select(NetworkRoleAssignment).where(NetworkRoleAssignment.telegram_user_id == uid))
+    role = resolve_actor_role(
+        uid,
+        settings.ids(settings.superadmin_ids),
+        settings.ids(settings.senior_moderator_ids),
+        settings.ids(settings.network_moderator_ids),
+        assignment.role if assignment else None,
+    )
     return Actor(uid, user.get("username"), user.get("first_name"), role)
 
 def require_network_moderator(actor: Actor) -> None:

@@ -46,3 +46,27 @@ def test_non_positive_or_boolean_telegram_user_id_is_rejected():
         values["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
         with pytest.raises(ValueError, match="Telegram user missing"):
             validate_init_data(urlencode(values), "test-token", max_age=300, now=1_800_000_100)
+
+
+def test_community_admin_membership_cannot_grant_network_staff_role():
+    from app.auth import resolve_actor_role
+
+    # Community admin IDs are intentionally not part of network-role resolution.
+    assert resolve_actor_role(123, set(), set(), set(), None) == "user"
+
+
+def test_network_role_resolution_preserves_privilege_precedence():
+    from app.auth import resolve_actor_role
+
+    assert resolve_actor_role(123, {123}, {123}, {123}, "network_admin") == "super_admin"
+    assert resolve_actor_role(123, set(), {123}, {123}, "network_admin") == "senior_moderator"
+    assert resolve_actor_role(123, set(), set(), {123}, "network_admin") == "network_moderator"
+    assert resolve_actor_role(123, set(), set(), set(), "network_admin") == "network_admin"
+
+
+def test_unknown_or_unsupported_assignment_falls_back_to_regular_user():
+    from app.auth import resolve_actor_role
+
+    assert resolve_actor_role(123, set(), set(), set(), "community_admin") == "user"
+    assert resolve_actor_role(123, set(), set(), set(), "owner") == "user"
+    assert resolve_actor_role(123, set(), set(), set(), None) == "user"
