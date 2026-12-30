@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import Actor, current_actor, require_network_moderator, require_network_admin, require_superadmin
 from .db import SessionLocal, engine, settings
 from .storage import encrypt_evidence, decrypt_evidence
-from .review_policy import may_review_incident, may_review_privacy_request, may_submit_appeal
+from .review_policy import may_review_incident, may_review_privacy_request, may_submit_appeal, may_update_community_settings
 from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, AccountAlias, CategoryDefinition, Incident,
@@ -498,10 +498,9 @@ async def update_community_settings(community_id:uuid.UUID,payload:CommunitySett
     admin=await db.scalar(select(CommunityAdmin).where(CommunityAdmin.community_id==community.id,
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True)))
     is_owner=community.owner_telegram_id==actor.telegram_id
-    if not admin and not is_owner and actor.role!="super_admin": raise HTTPException(403,"Community access required")
     changes=payload.model_dump(exclude_unset=True)
-    if actor.role!="super_admin" and not is_owner and set(changes)-{"alerts_enabled"}:
-        raise HTTPException(403,"Community administrators may only enable or disable alerts")
+    if not may_update_community_settings(actor.role,is_owner,bool(admin),set(changes)):
+        raise HTTPException(403,"Community owners manage local settings; community administrators may only enable or disable alerts")
     if "alert_categories" in changes:
         codes=changes["alert_categories"]
         if not isinstance(codes,list) or len(codes)!=len(set(codes)) or any(not isinstance(code,str) for code in codes):

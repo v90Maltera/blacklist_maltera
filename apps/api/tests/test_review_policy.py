@@ -16,3 +16,33 @@ def test_only_reported_account_can_submit_appeal():
 
     assert may_submit_appeal(123, 123)
     assert not may_submit_appeal(123, 456)
+
+
+def test_community_admin_can_only_toggle_alerts():
+    from app.review_policy import may_update_community_settings
+
+    assert may_update_community_settings("user", False, True, {"alerts_enabled"})
+    assert not may_update_community_settings("user", False, True, {"observations_enabled"})
+    assert not may_update_community_settings("user", False, True, {"alert_categories"})
+    assert not may_update_community_settings("user", False, True, {"network_enabled"})
+
+
+def test_community_owner_can_manage_local_settings_but_not_network_approval():
+    from app.review_policy import may_update_community_settings
+
+    assert may_update_community_settings("user", True, False, {"observations_enabled", "alert_categories"})
+    assert not may_update_community_settings("user", True, False, {"network_enabled"})
+
+
+def test_only_superadmin_can_change_network_participation_setting():
+    from app.review_policy import may_update_community_settings
+
+    assert may_update_community_settings("super_admin", False, False, {"network_enabled"})
+    assert not may_update_community_settings("network_admin", False, False, {"network_enabled"})
+    assert not may_update_community_settings("network_moderator", False, False, {"alerts_enabled"})
+
+
+def test_empty_community_settings_patch_is_not_authorized():
+    from app.review_policy import may_update_community_settings
+
+    assert not may_update_community_settings("user", True, False, set())
