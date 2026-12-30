@@ -162,7 +162,7 @@ export default function Home() {
     setLoadingMoreIncidents(true);setError('');
     try{
       const r=await fetch(API+'/api/v1/incidents?limit=100&offset='+incidents.length,{headers:headers()});
-      if(!r.ok)throw new Error('Не удалось открыть следующую страницу архива. Попробуйте ещё раз.');
+      if(!r.ok)throw new Error('Хранители не смогли открыть следующую страницу архива. Попробуйте ещё раз.');
       const rows:Incident[]=await r.json();
       setIncidents(current=>{const known=new Set(current.map(item=>item.reference));return [...current,...rows.filter(item=>!known.has(item.reference))]});
       setIncidentsHasMore(rows.length===100);
@@ -198,7 +198,7 @@ export default function Home() {
     if(!window.confirm('Отозвать запрос на удаление данных?'))return;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/privacy/requests/'+row.id,{method:'DELETE'});setNotice('Запрос отозван. Записи остались в архиве — ничего не удалялось.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать послание. Попробуйте ещё раз.')}
+    catch(e){setError(e instanceof Error?e.message:'Послание не удалось отозвать: печать архива не ответила. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function exportPrivacyData(){
@@ -206,7 +206,7 @@ export default function Home() {
     try{const data=await request('/api/v1/privacy/export');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
       const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='maltera-blacklist-data-export.json';document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),60_000);
       setNotice('Летопись данных подготовлена и сохранена на ваше устройство.')}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось собрать вашу летопись. Попробуйте ещё раз.')}
+    catch(e){setError(e instanceof Error?e.message:'Хранители не смогли собрать вашу летопись. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function reviewPrivacyRequest(row:any,decision:'approve'|'reject'){
@@ -215,7 +215,7 @@ export default function Home() {
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/privacy/requests/'+row.id+'/review',{method:'POST',body:JSON.stringify({decision,note:note.trim()})});
       setNotice(decision==='approve'?'Запрос одобрен. Он ожидает отдельной проверенной процедуры исполнения.':'Хранители отклонили запрос.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось внести решение в книгу хранителей. Повторите попытку.')}
+    catch(e){setError(e instanceof Error?e.message:'Книга хранителей не приняла решение. Попробуйте внести запись ещё раз.')}
     finally{setBusy(false)}
   }
 
@@ -224,7 +224,7 @@ export default function Home() {
     try{
       await request('/api/v1/categories',{method:'POST',body:JSON.stringify({code:newCategoryCode.trim().toLowerCase(),label:newCategoryLabel.trim(),description:newCategoryDescription.trim(),requires_evidence:newCategoryRequiresEvidence,sort_order:100})});
       setNewCategoryCode('');setNewCategoryLabel('');setNewCategoryDescription('');setNotice('Новая глава внесена в реестр.');await loadData();
-    }catch(e){setError(e instanceof Error?e.message:'Не удалось добавить категорию')}
+    }catch(e){setError(e instanceof Error?e.message:'Новая глава не появилась в архиве. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function editCategory(item:Category){
@@ -232,13 +232,13 @@ export default function Home() {
     const description=window.prompt('Описание категории',item.description||'');if(description===null)return;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/categories/'+item.code,{method:'PATCH',body:JSON.stringify({label:label.trim(),description:description.trim()})});setNotice('Глава архива обновлена.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось изменить категорию')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось изменить главу архива. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function toggleCategory(item:Category){
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/categories/'+item.code,{method:'PATCH',body:JSON.stringify({is_active:!item.is_active})});setNotice(item.is_active?'Глава перенесена в закрытый архив.':'Глава возвращена из архива.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось изменить категорию')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось изменить главу архива. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
 
@@ -255,7 +255,7 @@ export default function Home() {
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/network/communities/'+c.id+'/'+decision,{method:'POST'});
       setNotice(decision==='approve'?'Сообщество принято в Склеп Мальтеры.':'Заявка сообщества отклонена хранителями.');await loadData();
-    }catch(e){setError(e instanceof Error?e.message:'Не удалось обработать заявку группы')}
+    }catch(e){setError(e instanceof Error?e.message:'Заявка сообщества не прошла через врата. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
 
@@ -263,13 +263,13 @@ export default function Home() {
     e.preventDefault();setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/network/roles',{method:'POST',body:JSON.stringify({telegram_id:Number(roleTelegramId),role:roleValue})});
       setRoleTelegramId('');setNotice('Новая роль внесена в книгу полномочий. Права вступят в силу при следующем обращении к архиву.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось назначить роль')}
+    catch(e){setError(e instanceof Error?e.message:'Книга полномочий не приняла новую роль. Проверьте Telegram ID и повторите попытку.')}
     finally{setBusy(false)}
   }
   async function revokeRole(telegramId:number){
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/network/roles/'+telegramId,{method:'DELETE'});setNotice('Полномочия отозваны.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось снять роль')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать полномочия. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function updateNetworkCommunity(c:NetworkCommunity,key:'network_enabled'|'alerts_enabled'|'observations_enabled',value:boolean){
@@ -278,7 +278,7 @@ export default function Home() {
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/network/communities/'+c.id+'/settings',{method:'POST',body:JSON.stringify({[key]:value})});
       setNotice('Печати и настройки сообщества обновлены.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось изменить настройки сообщества')}
+    catch(e){setError(e instanceof Error?e.message:'Печати сообщества не удалось изменить. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
 
@@ -287,7 +287,7 @@ export default function Home() {
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+row.community_id+'/deliveries/'+row.id+'/retry',{method:'POST'});
       setNotice('Послание возвращено в очередь отправки.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось повторить отправку')}
+    catch(e){setError(e instanceof Error?e.message:'Послание не удалось вернуть в путь. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
 
@@ -297,7 +297,7 @@ export default function Home() {
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/admins',{method:'POST',body:JSON.stringify({telegram_id:Number(raw)})});
       setCommunityAdminInputs(v=>({...v,[c.id]:''}));setNotice('Хранитель сообщества добавлен.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось добавить администратора')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось вписать нового хранителя. Проверьте Telegram ID и повторите попытку.')}
     finally{setBusy(false)}
   }
   async function removeCommunityAdmin(c:Community,telegramId:number){
@@ -305,7 +305,7 @@ export default function Home() {
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/admins/'+telegramId,{method:'DELETE'});
       setNotice('Полномочия хранителя сообщества сняты.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось снять права администратора')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось снять печать хранителя. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
 
@@ -313,7 +313,7 @@ export default function Home() {
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/settings',{method:'POST',body:JSON.stringify({[key]:value})});
       setNotice('Печати и настройки сообщества обновлены.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось обновить настройки')}
+    catch(e){setError(e instanceof Error?e.message:'Настройки Склепа не удалось обновить. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function updateCommunityCategories(c:Community,code:string,enabled:boolean){
@@ -325,7 +325,7 @@ export default function Home() {
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/settings',{method:'POST',body:JSON.stringify({alert_categories:stored})});
       setNotice('Категории предупреждений обновлены.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось обновить категории предупреждений')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось обновить главы предупреждений. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
 
@@ -333,7 +333,7 @@ export default function Home() {
     if(!window.confirm('Отключить '+c.title+' от MALTERA BLACKLIST?'))return;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/disconnect',{method:'POST'});setNotice('Сообщество отключено от сети.');await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось отключить сообщество')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось закрыть врата сообщества. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
 
@@ -347,7 +347,7 @@ export default function Home() {
       const created=await request('/api/v1/submissions',{method:'POST',body:JSON.stringify({
         telegram_id:/^\d+$/.test(targetId)?Number(targetId):null,target_username:/^\d+$/.test(targetId)?null:targetId.replace(/^@/,''),category,description,acknowledgement:true
       })});
-      setNotice('✓ Заявка '+created.reference+' успешно зарегистрирована и отправлена на центральную проверку. Статус: ожидает рассмотрения.');
+      setNotice('✓ Заявка '+created.reference+' успешно зарегистрирована и отправлена на центральную проверку. Статус: ожидает обряда проверки.');
       setTargetId('');setDescription('');setEvidence([]);setShowSubmit(false);
       if(evidence.length){
         const failures:string[]=[];
@@ -357,16 +357,16 @@ export default function Home() {
           catch(err){failures.push(file.name+': '+(err instanceof Error?err.message:'ошибка загрузки'))}
         }
         if(failures.length)setError('Заявка '+created.reference+' создана, но не все доказательства загрузились: '+failures.join('; '));
-        else setNotice('✓ Заявка '+created.reference+' отправлена. Доказательств загружено: '+evidence.length+'. Статус: ожидает рассмотрения.');
+        else setNotice('✓ Заявка '+created.reference+' отправлена. Доказательств загружено: '+evidence.length+'. Статус: ожидает обряда проверки.');
       }
-      try{await loadData()}catch{setError(current=>[current,'Заявка '+created.reference+' отправлена, но список заявок пока не удалось обновить. Обнови страницу позже.'].filter(Boolean).join(' '))}
+      try{await loadData()}catch{setError(current=>[current,'Заявка '+created.reference+' отправлена, но архив пока не обновил список. Обнови страницу немного позже.'].filter(Boolean).join(' '))}
     }catch(err){setNotice('');setError('Заявка НЕ отправлена. '+(err instanceof Error?err.message:'Не удалось отправить заявку. Попробуй ещё раз.'))}
     finally{setBusy(false)}
   }
   async function uploadEvidence(reference:string,file:File){
     setBusy(true);setError('');setNotice('');
     try{const data=new FormData();data.append('file',file);await request('/api/v1/evidence/'+reference,{method:'POST',body:data});setNotice('Свидетельство приложено к записи '+reference);await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить свидетельство в архиве.')}
+    catch(e){setError(e instanceof Error?e.message:'Свидетельство не удалось поместить в архив. Проверь файл и попробуй ещё раз.')}
     finally{setBusy(false)}
   }
   async function assignIncident(reference:string,targetTelegramId?:number){
@@ -374,21 +374,21 @@ export default function Home() {
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/incidents/'+reference+'/assign',{method:'POST',body:JSON.stringify(targetTelegramId?{telegram_id:targetTelegramId,reason:'Назначено старшим модератором'}:{reason:'Модератор взял дело в работу'})});
       setAssignmentTarget('');setNotice('Ответственный модератор обновлён.');await loadData();await openIncident(reference)}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось назначить модератора')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось вписать хранителя в дело. Проверь Telegram ID.')}
     finally{setBusy(false)}
   }
   async function unassignIncident(reference:string){
     if(!window.confirm('Снять назначение с этого дела?'))return;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/incidents/'+reference+'/unassign',{method:'POST'});setNotice('Назначение снято.');await loadData();await openIncident(reference)}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось снять назначение')}
+    catch(e){setError(e instanceof Error?e.message:'Не удалось снять печать назначения. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
 
   async function openIncident(reference:string){
     setError('');
     try{const data=await request('/api/v1/incidents/'+reference+'/details');setSelected(data);setReviewReason('');setPublicSummary(data.public_summary||'')}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось открыть архивное дело.')}
+    catch(e){setError(e instanceof Error?e.message:'Архивное дело не открылось. Попробуйте ещё раз.')}
   }
   async function review(decision:'approved'|'rejected'|'under_review'){
     if(!selected)return;
@@ -401,7 +401,7 @@ export default function Home() {
         decision,reason:reviewReason,public_summary:decision==='approved'?publicSummary:null
       })});
       setNotice('Решение хранителей внесено в книгу: '+selected.reference);setSelected(null);await loadData();
-    }catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить решение')}
+    }catch(e){setError(e instanceof Error?e.message:'Книга хранителей не сохранила решение. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function resolveDispute(decision:'upheld'|'overturned'){
@@ -411,7 +411,7 @@ export default function Home() {
     setBusy(true);setError('');
     try{await request('/api/v1/incidents/'+selected.reference+'/resolve-dispute?decision='+decision+'&reason='+encodeURIComponent(reviewReason),{method:'POST'});
       setNotice('Обряд повторной проверки завершён. Решение внесено в летопись.');setSelected(null);await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось рассмотреть оспаривание')}
+    catch(e){setError(e instanceof Error?e.message:'Повторная проверка не завершилась. Попробуйте ещё раз.')}
     finally{setBusy(false)}
   }
   async function findAppealRecords(){
@@ -420,7 +420,7 @@ export default function Home() {
       const data=await request('/api/v1/lookup?identifier='+encodeURIComponent(value.replace(/^@/,'')));
       setAppealLookupResult(data);
       if(!data.matches?.length)setNotice('В архиве нет записей этого аккаунта, которые можно оспорить.');
-    }catch(e){setError(e instanceof Error?e.message:'Не удалось отыскать записи в архиве.')}
+    }catch(e){setError(e instanceof Error?e.message:'Архив не нашёл записи по этому запросу. Проверьте Telegram ID или @username.')}
     finally{setAppealLookupBusy(false)}
   }
 
@@ -433,7 +433,7 @@ export default function Home() {
       const submitted=await request('/api/v1/incidents/'+reference+'/appeal',{method:'POST',body:JSON.stringify({reason})});
       setNotice('✓ Апелляция по заявке '+reference+' успешно отправлена на рассмотрение. Статус: '+(submitted.status||'ожидает проверки')+'.');
       setAppealReasons(v=>({...v,[reference]:''}));setAppealEvidence(v=>({...v,[reference]:null}));
-      try{await loadData()}catch{setError('Апелляция отправлена, но список пока не удалось обновить. Обнови страницу позже.')}
+      try{await loadData()}catch{setError('Апелляция дошла до хранителей, но список пока не обновился. Обнови страницу немного позже.')}
     }catch(e){setNotice('');setError('Апелляция НЕ отправлена. '+(e instanceof Error?e.message:'Не удалось отправить апелляцию или доказательство.'))}
     finally{setBusy(false)}
   }
@@ -452,7 +452,7 @@ export default function Home() {
       a.remove();
       // Keep the object URL alive long enough for the browser to start the download.
       window.setTimeout(()=>URL.revokeObjectURL(url),60_000);
-    }catch(e){setError(e instanceof Error?e.message:'Шёпот из архивов не удалось прочесть файла')}
+    }catch(e){setError(e instanceof Error?e.message:'Свидетельство не открылось: архив не смог прочесть файл.')}
   }
 
 
@@ -544,7 +544,7 @@ export default function Home() {
         <div><small>Без ответственного</small><b>{moderatorOverview.unassigned}</b></div>
       </div>:null}
       <div className="moderation-tabs"><button className={moderationTab==='complaints'?'active':''} onClick={()=>{setModerationTab('complaints');setSelected(null);setIncidentStatusFilter('actionable')}}>Жалобы <span>{incidents.filter(x=>x.status!=='disputed'&&['pending','under_review'].includes(x.status)).length}</span></button><button className={moderationTab==='appeals'?'active':''} onClick={()=>{setModerationTab('appeals');setSelected(null);setIncidentStatusFilter('disputed')}}>Апелляции <span>{incidents.filter(x=>x.status==='disputed').length}</span></button></div>
-      <div className="moderation-filters"><input aria-label="Поиск по архиву" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Найти дело по номеру, Telegram ID, главе или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">Возвращено на доработку</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Отозвано отправителемы</option></select><select aria-label="Фильтр по ответственному" value={incidentAssignmentFilter} onChange={e=>setIncidentAssignmentFilter(e.target.value)}><option value="all">Все ответственные</option><option value="mine">Назначено мне</option><option value="unassigned">Без ответственного</option></select><span>{filteredIncidents.length} из {incidents.length} загружено{incidentsHasMore?' · есть ещё':''}</span></div>
+      <div className="moderation-filters"><input aria-label="Поиск по архиву" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Найти дело по номеру, Telegram ID, главе или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">Возвращено на доработку</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Снято с публикации</option></select><select aria-label="Фильтр по ответственному" value={incidentAssignmentFilter} onChange={e=>setIncidentAssignmentFilter(e.target.value)}><option value="all">Все ответственные</option><option value="mine">Назначено мне</option><option value="unassigned">Без ответственного</option></select><span>{filteredIncidents.length} из {incidents.length} загружено{incidentsHasMore?' · есть ещё':''}</span></div>
       <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small>{x.assigned_to_telegram_id?<small>Ответственный: {x.assigned_to_telegram_id}</small>:<small className="unassigned-label">Не назначено</small>}<ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'По этим печатям в архиве ничего не найдено.':'В этой части архива пока тихо.'}</p>}{incidentsHasMore&&<button className="queue-more" disabled={loadingMoreIncidents} onClick={loadMoreIncidents}>{loadingMoreIncidents?'Считываем древние записи…':'Открыть следующие 100 записей'}</button>}</div>
       {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{statusLabel(selected.status)}</span></div>
         <div className="detail-facts"><span>Telegram ID <b>{selected.telegram_id}</b></span><span>Категория <b>{categoryLabel(selected.category)}</b></span></div>
