@@ -19,7 +19,7 @@ const DEFAULT_CATEGORIES = [
   {code:'other',label:'Другое',description:'Иные подтверждённые нарушения.',is_active:true,requires_evidence:true,sort_order:100}
 ];
 type Category = {code:string;label:string;description:string;is_active:boolean;requires_evidence:boolean;sort_order:number};
-type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean;alert_categories:string[];admin_ids:number[]};
+type Community = {id:string;chat_id:number;title:string;username?:string|null;network_enabled:boolean;alerts_enabled:boolean;observations_enabled:boolean;alert_categories:string[];admin_ids:number[];is_owner:boolean};
 type CommunityMetric = {id:string;confirmed_scammer_accounts:number};
 type NetworkCommunity = Community & {admin_ids:number[];observed_accounts:number;created_at:string};
 type OwnerDelivery = {id:string;community_id:string;community_title:string;incident_reference:string;event_type:string;state:string;attempts:number;last_error?:string|null;created_at:string;delivered_at?:string|null};
@@ -558,8 +558,8 @@ export default function Home() {
   }
 
   return <main className="shell">
-    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>CRYPT NETWORK · SECURITY DIVISION</small></div></div>{MOD_ROLES.includes(role)&&<a className="admin-entry" href="/admin"><ShieldCheck size={14}/> Админ-панель</a>}<span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
-    <section className="hero"><div className="eyebrow">CRYPT OF MALTERA · SECURITY DIVISION</div><h1>Тьма скрывает многое.<br/>Мы проверяем факты.</h1><p>Единая система проверки аккаунтов и предупреждений для Telegram-сообществ.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
+    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · SECURITY DIVISION</small></div></div>{MOD_ROLES.includes(role)&&<a className="admin-entry" href="/admin"><ShieldCheck size={14}/> Админ-панель</a>}<span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
+    <section className="hero"><div className="eyebrow">CRYPT OF MALTERA · SECURITY DIVISION</div><h1>Добро пожаловать в Склеп Мальтеры.</h1><p>Централизованный реестр предупреждений о подозрительных Telegram-аккаунтах. Мы проверяем факты, а не устанавливаем личность человека.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
     {error&&<div className="error" role="alert" aria-live="assertive">{error}</div>}{notice&&<div className="notice" role="status" aria-live="polite">{notice}</div>}
     <section className="stats stats-compact">
       <article><Users/><small>Сообщества</small><b>{stats?.connected_communities??'—'}</b></article>
@@ -581,6 +581,7 @@ export default function Home() {
         <div className="community-controls">
           {c.network_enabled?<label><input type="checkbox" checked={c.alerts_enabled} disabled={busy} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Уведомления о подтверждённых скамерах</label>:<span className="form-note">Настройки станут доступны после одобрения заявки.</span>}
         </div>
+        {c.is_owner?<div className="community-admins"><div><b>Кабинет владельца</b><small>Управление администраторами этого сообщества. Права сетевой модерации сюда не входят.</small></div><div className="community-admin-list">{c.admin_ids.map(adminId=><span key={adminId}>ID {adminId}<button type="button" aria-label={"Снять администратора "+adminId} disabled={busy||c.admin_ids.length<=1} onClick={()=>removeCommunityAdmin(c,adminId)}>×</button></span>)}{!c.admin_ids.length?<small>Локальные администраторы не назначены.</small>:null}</div><div className="community-admin-add"><input inputMode="numeric" maxLength={15} value={communityAdminInputs[c.id]||''} onChange={e=>setCommunityAdminInputs(v=>({...v,[c.id]:e.target.value.replace(/\D/g,'')}))} placeholder="Telegram ID администратора" aria-label="Telegram ID администратора"/><button type="button" disabled={busy||!/^\d{4,15}$/.test(communityAdminInputs[c.id]||'')} onClick={()=>addCommunityAdmin(c)}>Добавить</button></div><small>Владелец определяется по статусу создателя группы в Telegram. Администраторы сообщества могут только включать уведомления и смотреть счётчик подтверждённых аккаунтов.</small></div>:null}
       </div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
     </section>
 

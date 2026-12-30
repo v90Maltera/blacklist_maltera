@@ -8,7 +8,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health/ready
-    autoDeployTrigger: commit
+    autoDeployTrigger: off
     envVars:
       - key: APP_ENV
         value: production
@@ -40,7 +40,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
-    autoDeployTrigger: commit
+    autoDeployTrigger: off
     envVars:
       - key: BOT_TOKEN
         sync: false

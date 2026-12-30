@@ -35,6 +35,7 @@ class Community(Base):
     telegram_chat_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)
     title: Mapped[str] = mapped_column(String(255))
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    owner_telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     bot_can_restrict: Mapped[bool] = mapped_column(Boolean, default=False)
     network_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")

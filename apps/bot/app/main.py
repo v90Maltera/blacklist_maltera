@@ -69,8 +69,8 @@ async def main() -> None:
         webapp_url = os.getenv("WEBAPP_URL", "")
         keyboard = None
         if webapp_url.startswith("https://"):
-            keyboard = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Открыть Network Console", web_app=WebAppInfo(url=webapp_url))]])
-        await message.answer("💜 BLACKLIST NETWORK\n\nСеть предупреждений для подключённых сообществ. Проверка касается Telegram-аккаунта, а не личности человека. Отсутствие совпадений не гарантирует безопасность.", reply_markup=keyboard)
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🗝 Войти в склеп", web_app=WebAppInfo(url=webapp_url))]])
+        await message.answer("💜 MALTERA BLACKLIST\n\nСклеп Мальтеры\nЦентрализованный реестр предупреждений о подозрительных Telegram-аккаунтах.\n\nПроверка относится к Telegram-аккаунту, а не к личности человека. Отсутствие совпадений не гарантирует безопасность.", reply_markup=keyboard)
 
     @dp.message(F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP}))
     async def track_message(message: Message):
@@ -91,7 +91,8 @@ async def main() -> None:
                 for admin in admins:
                     if not admin.user.is_bot:
                         await api("POST", "/internal/community-admins", params={"chat_id": event.chat.id,
-                            "user_id": admin.user.id, "is_admin": True})
+                            "user_id": admin.user.id, "is_admin": admin.status == "administrator",
+                            "is_owner": admin.status == "creator"})
         except Exception:
             log.exception("Could not register bot community status")
 
@@ -105,7 +106,7 @@ async def main() -> None:
                     "username": event.chat.username, "user_id": user.id, "user_username": user.username, "source": "chat_member_update"})
                 member_status = event.new_chat_member.status
                 await api("POST", "/internal/community-admins", params={"chat_id": event.chat.id, "user_id": user.id,
-                    "is_admin": member_status in {"administrator", "creator"}})
+                    "is_admin": member_status == "administrator", "is_owner": member_status == "creator"})
                 if event.old_chat_member.status in {"left", "kicked"} and member_status in {"member", "administrator", "creator"}:
                     await api("GET", f"/internal/account/{user.id}", params={"chat_id": event.chat.id})
         except Exception:
