@@ -2,7 +2,7 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/staging-deploy]
   pull_request:
     branches: [main]
 jobs:
