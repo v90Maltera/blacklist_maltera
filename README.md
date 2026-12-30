@@ -12,6 +12,9 @@ Telegram community incident-intelligence network. The repository contains the MA
 - Telegram WebApp initData signature verification with bounded parsing, duplicate-field rejection and strict account-ID validation.
 - Community registration and account observations from updates available to the bot.
 - Community administrators can manage local admin access, notification preferences by active incident category, delivery history and safe retries.
+- Community owners have a dedicated `/owner` cabinet for their own groups, local administrator roster, observation settings, alert categories and delivery retries; ordinary community admins do not receive owner or network-staff permissions.
+- New community connection requests can be approved or rejected only by a super administrator. Network administrators may manage approved network settings but cannot approve new communities or grant network roles.
+- Regular network moderators see unassigned cases and cases assigned to themselves; case details, assignment history and evidence for another moderator's active assignment are restricted. Network admins and senior moderators retain oversight access.
 - Network administrators can manage community participation, observation and alert switches, categories, onboarding and audit visibility without super-admin role-grant privileges.
 - Moderators can claim and assign cases, review assignment history, filter their own workload and resolve conflicts; active assignments close when a case leaves the review queue.
 - Incident submissions from registered community admins.
