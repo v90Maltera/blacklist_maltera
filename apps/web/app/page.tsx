@@ -337,12 +337,13 @@ export default function Home() {
     try{setResult(await request('/api/v1/lookup?identifier='+encodeURIComponent(id.trim().replace(/^@/,''))))}catch(e){setError(e instanceof Error?e.message:'Ошибка проверки')}
   }
   async function submitIncident(e:FormEvent){
-    e.preventDefault();setBusy(true);setError('');setNotice('');
+    e.preventDefault();if(busy)return;setBusy(true);setError('');setNotice('');
     try{
       const created=await request('/api/v1/submissions',{method:'POST',body:JSON.stringify({
         telegram_id:/^\d+$/.test(targetId)?Number(targetId):null,target_username:/^\d+$/.test(targetId)?null:targetId.replace(/^@/,''),category,description,acknowledgement:true
       })});
-      let evidenceMessage='';
+      setNotice('✓ Заявка '+created.reference+' успешно зарегистрирована и отправлена на центральную проверку. Статус: ожидает рассмотрения.');
+      setTargetId('');setDescription('');setEvidence([]);setShowSubmit(false);
       if(evidence.length){
         const failures:string[]=[];
         for(const file of evidence){
@@ -350,11 +351,11 @@ export default function Home() {
           try{await request('/api/v1/evidence/'+created.reference,{method:'POST',body:data})}
           catch(err){failures.push(file.name+': '+(err instanceof Error?err.message:'ошибка загрузки'))}
         }
-        evidenceMessage=failures.length?' Не удалось загрузить: '+failures.join('; '):' Загружено доказательств: '+evidence.length+'.';
+        if(failures.length)setError('Заявка '+created.reference+' создана, но не все доказательства загрузились: '+failures.join('; '));
+        else setNotice('✓ Заявка '+created.reference+' отправлена. Доказательств загружено: '+evidence.length+'. Статус: ожидает рассмотрения.');
       }
-      setNotice('Заявка '+created.reference+' отправлена на центральную проверку.'+evidenceMessage);
-      setTargetId('');setDescription('');setEvidence([]);setShowSubmit(false);await loadData();
-    }catch(err){setError(err instanceof Error?err.message:'Не удалось отправить заявку')}
+      try{await loadData()}catch{setError('Заявка '+created.reference+' отправлена, но список заявок пока не удалось обновить. Обнови страницу позже.')}
+    }catch(err){setNotice('');setError('Заявка НЕ отправлена. '+(err instanceof Error?err.message:'Не удалось отправить заявку. Попробуй ещё раз.'))}
     finally{setBusy(false)}
   }
   async function uploadEvidence(reference:string,file:File){
@@ -419,15 +420,16 @@ export default function Home() {
   }
 
   async function appeal(reference:string){
-    const reason=appealReasons[reference]||'';const proof=appealEvidence[reference];setBusy(true);setError('');setNotice('');
+    const reason=appealReasons[reference]||'';const proof=appealEvidence[reference];if(busy)return;setBusy(true);setError('');setNotice('');
     try{
       if(!proof)throw new Error('Для апелляции обязательно приложи доказательство.');
       const data=new FormData();data.append('file',proof);
       await request('/api/v1/evidence/'+reference,{method:'POST',body:data});
-      await request('/api/v1/incidents/'+reference+'/appeal',{method:'POST',body:JSON.stringify({reason})});
-      setNotice('Апелляция '+reference+' с доказательством отправлена на рассмотрение.');
-      setAppealReasons(v=>({...v,[reference]:''}));setAppealEvidence(v=>({...v,[reference]:null}));await loadData()}
-    catch(e){setError(e instanceof Error?e.message:'Не удалось отправить апелляцию или доказательство')}
+      const submitted=await request('/api/v1/incidents/'+reference+'/appeal',{method:'POST',body:JSON.stringify({reason})});
+      setNotice('✓ Апелляция по заявке '+reference+' успешно отправлена на рассмотрение. Статус: '+(submitted.status||'ожидает проверки')+'.');
+      setAppealReasons(v=>({...v,[reference]:''}));setAppealEvidence(v=>({...v,[reference]:null}));
+      try{await loadData()}catch{setError('Апелляция отправлена, но список пока не удалось обновить. Обнови страницу позже.')}
+    }catch(e){setNotice('');setError('Апелляция НЕ отправлена. '+(e instanceof Error?e.message:'Не удалось отправить апелляцию или доказательство.'))}
     finally{setBusy(false)}
   }
   async function downloadEvidence(item:Evidence){
@@ -468,7 +470,7 @@ export default function Home() {
       <article><small>Ожидают модерации</small><b>{stats?.pending_reviews??'—'}</b></article>
       <article><small>Уведомления в очереди</small><b>{stats?.queued_alerts??'—'}</b></article>
     </section>
-    {error&&<div className="error">{error}</div>}{notice&&<div className="notice">{notice}</div>}
+    {error&&<div className="error" role="alert" aria-live="assertive">{error}</div>}{notice&&<div className="notice" role="status" aria-live="polite">{notice}</div>}
     {['super_admin','network_admin'].includes(role)&&<section id="communities" className="panel network-community-panel">
       <div className="panel-title"><div><h2><Network/> Сообщества сети</h2><p>Централизованное управление участием, наблюдением и предупреждениями.</p></div><span className="count">{networkCommunities.length}</span></div>
       {networkCommunities.length?networkCommunities.map(c=><div className="network-community-row" key={c.id}>
