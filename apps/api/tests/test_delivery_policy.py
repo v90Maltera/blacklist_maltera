@@ -33,3 +33,26 @@ def test_dispute_correction_is_deliverable_after_network_disconnect():
 def test_missing_community_or_incident_is_cancelled():
     assert should_cancel_delivery("revoked", None, incident())
     assert should_cancel_delivery("approved", community(), None)
+
+
+def test_approved_alert_respects_community_category_filter():
+    assert should_cancel_delivery(
+        "approved", community(alert_categories=["fraud"]), incident()
+    )
+    assert not should_cancel_delivery(
+        "approved", community(alert_categories=["fraud", "impersonation"]), incident()
+    )
+
+
+def test_corrections_are_not_blocked_by_local_alert_preferences():
+    inactive = community(is_active=False, network_enabled=False, alerts_enabled=False,
+                         alert_categories=["other"])
+    assert not should_cancel_delivery("disputed", inactive, incident(IncidentStatus.disputed))
+    assert not should_cancel_delivery("upheld", inactive, incident(IncidentStatus.approved))
+    assert not should_cancel_delivery("revoked", inactive, incident(IncidentStatus.revoked))
+
+
+def test_superseded_corrections_are_cancelled():
+    assert should_cancel_delivery("disputed", community(), incident(IncidentStatus.approved))
+    assert should_cancel_delivery("upheld", community(), incident(IncidentStatus.revoked))
+    assert should_cancel_delivery("revoked", community(), incident(IncidentStatus.approved))
