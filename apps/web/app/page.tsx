@@ -492,7 +492,7 @@ export default function Home() {
       {['super_admin','network_admin'].includes(role)?<a href="#communities">Сообщества сети</a>:null}
       {role==='super_admin'?<a href="#approvals">Заявки групп</a>:null}
       {['super_admin','network_admin'].includes(role)?<a href="#categories">Категории</a>:null}
-      {MOD_ROLES.includes(role)?<a href="#moderation">Модерация</a>:null}
+      {MOD_ROLES.includes(role)?<a href="#moderation">Модерация</a>:null}{MOD_ROLES.includes(role)?<a href="#privacy-queue">Запросы на удаление</a>:null}
       {role==='super_admin'?<a href="#roles">Роли</a>:null}
       {role==='super_admin'?<a href="#operations">Безопасность и резерв</a>:null}
       {['super_admin','network_admin'].includes(role)?<a href="#audit">Журнал</a>:null}
@@ -528,6 +528,9 @@ export default function Home() {
     </section>}
     {role==='super_admin'&&<section id="approvals" className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
       {pendingCommunities.length?pendingCommunities.map(c=><div className="community-approval" key={c.id}><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id}</small><small>Администраторы: {(c.admin_ids||[]).join(', ')||'ожидается синхронизация'}</small></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>approveCommunity(c,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>approveCommunity(c,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых заявок на подключение нет.</p>}
+    </section>}
+    {MOD_ROLES.includes(role)&&<section id="privacy-queue" className="panel"><div className="panel-title"><div><h2><ShieldCheck/> Запросы на удаление данных</h2><p>Проверка запросов пользователей. Одобрение фиксирует решение, но не запускает автоматическое удаление.</p></div><span className="count">{pendingPrivacyRequests.length}</span></div>
+      {pendingPrivacyRequests.length?pendingPrivacyRequests.map(row=><div className="privacy-row" key={row.id}><div><b>Telegram ID {row.telegram_id}</b><small>{row.type} · {new Date(row.created_at).toLocaleString('ru-RU')}</small><p>{row.reason||'Пользователь не добавил пояснение.'}</p></div><div className="privacy-row-actions"><button className="small approve" disabled={busy} onClick={()=>reviewPrivacyRequest(row,'approve')}>Одобрить</button><button className="small reject" disabled={busy} onClick={()=>reviewPrivacyRequest(row,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых запросов нет.</p>}
     </section>}
     {MOD_ROLES.includes(role)&&<section id="moderation" className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Две независимые очереди: первичные жалобы и апелляции.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
       {moderatorOverview?<div className="moderator-metrics">
@@ -647,6 +650,10 @@ export default function Home() {
       </div>}
     </section>
 
+    <section className="panel privacy-center"><div className="panel-title"><div><h2><ShieldCheck/> Приватность и данные</h2><p>Скачай сведения, связанные с твоим Telegram-аккаунтом, или отправь запрос на удаление.</p></div><button className="secondary" disabled={busy||!initData} onClick={exportPrivacyData}>Экспортировать мои данные</button></div>
+      <form className="form-grid" onSubmit={createPrivacyRequest}><label className="wide">Причина запроса на удаление (необязательно)<textarea value={privacyReason} onChange={e=>setPrivacyReason(e.target.value)} maxLength={1500} placeholder="Опиши, какие данные или обстоятельства вызывают вопрос."/></label><p className="form-note wide">Запрос будет рассмотрен отдельно. Одобрение не означает автоматическое удаление: записи, необходимые для защиты сообщества и разрешения споров, могут сохраняться в минимизированном виде в соответствии с применимыми требованиями.</p><button className="wide submit" disabled={busy||!initData}>Отправить запрос на удаление</button></form>
+      <div className="privacy-request-list">{privacyRequests.length?privacyRequests.map(row=><div className="privacy-row" key={row.id}><div><b>{row.type==='deletion'?'Запрос на удаление данных':'Запрос данных'}</b><small>{new Date(row.created_at).toLocaleString('ru-RU')}{row.reviewed_at?' · рассмотрен '+new Date(row.reviewed_at).toLocaleString('ru-RU'):''}</small>{row.reason?<p>{row.reason}</p>:null}{row.review_note?<small>Комментарий: {row.review_note}</small>:null}</div><div className="privacy-row-actions"><span className={'status '+(row.status==='approved'?'status-approved':row.status==='rejected'?'status-revoked':'status-pending')}>{({pending:'На рассмотрении',approved:'Одобрен',rejected:'Отклонён',withdrawn:'Отозван'} as Record<string,string>)[row.status]||row.status}</span>{row.status==='pending'?<button className="small danger-outline" disabled={busy} onClick={()=>withdrawPrivacyRequest(row)}>Отозвать</button>:null}</div></div>):<p className="empty">Запросов пока нет.</p>}</div>
+    </section>
     <footer>© 2026 MALTERA BLACKLIST · Telegram ID идентифицирует аккаунт, а не личность человека. Отсутствие совпадений не гарантирует безопасность.</footer>
   </main>
 }
