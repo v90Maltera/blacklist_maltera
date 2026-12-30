@@ -1,4 +1,4 @@
-# BLACKLIST NETWORK — Moderation and correction policy
+# MALTERA BLACKLIST — Moderation and correction policy
 
 This policy is an operational baseline for moderators. It does not replace applicable law or the final user-facing terms and privacy notice.
 
@@ -44,7 +44,7 @@ Only active approved incidents may trigger new alerts. Delivery is limited to co
 
 ## 6. Evidence handling
 
-Evidence is private and accessible only to authorized central reviewers and operators with a documented need. Community administrators cannot view evidence submitted by other communities. Do not download, copy, forward or discuss evidence outside the case workflow. Record access where supported. Report suspected exposure immediately under the incident-response procedure.
+Evidence is private. A network moderator may access case material only while the case is unassigned or assigned to that moderator. Network administrators, senior moderators and super administrators retain oversight access. Operators may access evidence only with a documented operational need. Community administrators cannot view evidence submitted by other communities. Do not download, copy, forward or discuss evidence outside the case workflow. Record access where supported. Report suspected exposure immediately under the incident-response procedure.
 
 ## 7. Privacy and retention
 

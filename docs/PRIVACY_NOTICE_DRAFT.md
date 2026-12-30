@@ -1,4 +1,4 @@
-# BLACKLIST NETWORK — Privacy notice (publication draft)
+# MALTERA BLACKLIST — Privacy notice (publication draft)
 
 > **DRAFT — NOT FOR PUBLICATION UNTIL COMPLETED AND REVIEWED.** This document is a structured drafting aid, not legal advice and not a representation of compliance. The operator must complete every `[REQUIRED: ...]` field, confirm the actual deployment and processors, obtain qualified legal review for every jurisdiction in which the service is offered, and publish the final notice before accepting real reports.
 
@@ -55,7 +55,7 @@ An alert is limited to communities where the account was observed while the bot 
 Access is role-limited:
 
 - Community administrators/moderators can manage information for communities where they are authorized.
-- Network moderators and senior moderators can review central cases and relevant private evidence.
+- Assigned network moderators can review their cases and relevant private evidence. Network administrators, senior moderators and super administrators retain oversight access.
 - Network administrators/super administrators can perform restricted network operations and access audit information where authorized.
 - Hosting, database, object-storage, malware-scanning, backup and messaging providers may process information as service providers, but only if actually configured by the operator.
 

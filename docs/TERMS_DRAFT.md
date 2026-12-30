@@ -1,4 +1,4 @@
-# BLACKLIST NETWORK — Terms of service (draft)
+# MALTERA BLACKLIST — Terms of service (draft)
 
 > **DRAFT — NOT A CONTRACT AND NOT FOR PUBLICATION.** This template requires completion and qualified legal review. It intentionally contains placeholders where operator identity, governing law, consumer rights, liability limits and enforceability cannot safely be guessed.
 
