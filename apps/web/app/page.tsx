@@ -67,7 +67,6 @@ export default function Home() {
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
   const [targetId,setTargetId]=useState('');
-  const [submissionCommunityChatId,setSubmissionCommunityChatId]=useState('');
   const [category,setCategory]=useState('payment_fraud');
   const [categories,setCategories]=useState<Category[]>(DEFAULT_CATEGORIES);
   const [newCategoryCode,setNewCategoryCode]=useState('');
@@ -341,7 +340,7 @@ export default function Home() {
     e.preventDefault();if(busy)return;setBusy(true);setError('');setNotice('');
     try{
       const created=await request('/api/v1/submissions',{method:'POST',body:JSON.stringify({
-        telegram_id:/^\d+$/.test(targetId)?Number(targetId):null,target_username:/^\d+$/.test(targetId)?null:targetId.replace(/^@/,''),category,description,acknowledgement:true,community_chat_id:submissionCommunityChatId?Number(submissionCommunityChatId):null
+        telegram_id:/^\d+$/.test(targetId)?Number(targetId):null,target_username:/^\d+$/.test(targetId)?null:targetId.replace(/^@/,''),category,description,acknowledgement:true
       })});
       setNotice('✓ Заявка '+created.reference+' успешно зарегистрирована и отправлена на центральную проверку. Статус: ожидает рассмотрения.');
       setTargetId('');setDescription('');setEvidence([]);setShowSubmit(false);
@@ -601,9 +600,8 @@ export default function Home() {
     </section>
 
     <section className="panel"><div className="panel-title"><div><h2><FileText/> Мои заявки</h2><p>История обращений и возможность оспорить запись.</p></div>
-      {(communities.some(c=>c.network_enabled)||MOD_ROLES.includes(role))?<button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть':'Новая заявка'}</button>:<span className="form-note">Отправлять заявки могут администраторы подключённых Telegram-сообществ.</span>}</div>
+      <button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть':'Новая заявка'}</button></div>
       {showSubmit&&<form className="form-grid" onSubmit={submitIncident}>
-        {communities.some(c=>c.network_enabled)?<label>Сообщество<select value={submissionCommunityChatId} onChange={e=>setSubmissionCommunityChatId(e.target.value)} required={!MOD_ROLES.includes(role)}><option value="">Выбери сообщество</option>{communities.filter(c=>c.network_enabled).map(c=><option key={c.id} value={String(c.chat_id)}>{c.title}</option>)}</select></label>:null}
         <label>Telegram ID или @username<input value={targetId} onChange={e=>setTargetId(e.target.value)} minLength={4} maxLength={64} pattern="(?:[0-9]{4,15}|@?[A-Za-z][A-Za-z0-9_]{4,31})" title="Укажи числовой Telegram ID (4–15 цифр) или username (5–32 символа)." required placeholder="123456789 или @username"/><small>Можно указать ID или username Telegram. Username должен содержать от 5 до 32 символов.</small></label>
         <label>Категория<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.filter(x=>x.is_active).map(x=><option key={x.code} value={x.code}>{x.label}</option>)}</select></label>
         <label className="wide">Описание инцидента<textarea value={description} onChange={e=>setDescription(e.target.value)} minLength={30} maxLength={3000} required placeholder="Опишите проверяемые факты, контекст и обстоятельства (от 30 символов)."/></label>
