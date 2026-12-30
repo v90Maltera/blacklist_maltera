@@ -29,3 +29,15 @@ def may_update_community_settings(
     if is_admin:
         return changed_fields.issubset({"alerts_enabled"})
     return False
+
+
+
+def may_access_assigned_incident(
+    actor_role: str, actor_telegram_id: int, assigned_to_telegram_id: int | None
+) -> bool:
+    """Limit case material to its assignee; senior network staff can oversee all cases."""
+    if actor_role in {"network_admin", "senior_moderator", "super_admin"}:
+        return True
+    if assigned_to_telegram_id is None:
+        return actor_role == "network_moderator"
+    return actor_role == "network_moderator" and actor_telegram_id == assigned_to_telegram_id

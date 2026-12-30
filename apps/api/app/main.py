@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import Actor, current_actor, require_network_moderator, require_network_admin, require_superadmin
 from .db import SessionLocal, engine, settings
 from .storage import encrypt_evidence, decrypt_evidence
-from .review_policy import may_review_incident, may_review_privacy_request, may_submit_appeal, may_update_community_settings
+from .review_policy import may_review_incident, may_review_privacy_request, may_submit_appeal, may_update_community_settings, may_access_assigned_incident
 from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, AccountAlias, CategoryDefinition, Incident,
@@ -785,6 +785,11 @@ async def incident_assignments(reference:str,actor:Actor=Depends(current_actor),
     require_network_moderator(actor)
     incident=await db.scalar(select(Incident).where(Incident.public_ref==reference))
     if not incident:raise HTTPException(404,"Incident not found")
+    active_assignee=await db.scalar(select(IncidentAssignment.assigned_to_telegram_id).where(
+        IncidentAssignment.incident_id==incident.id,IncidentAssignment.is_active.is_(True)
+    ).order_by(IncidentAssignment.created_at.desc()).limit(1))
+    if not may_access_assigned_incident(actor.role,actor.telegram_id,active_assignee):
+        raise HTTPException(403,"This incident is assigned to another moderator")
     rows=(await db.scalars(select(IncidentAssignment).where(
         IncidentAssignment.incident_id==incident.id).order_by(
         IncidentAssignment.created_at.desc()))).all()
@@ -848,6 +853,11 @@ async def details(reference:str,actor:Actor=Depends(current_actor),db:AsyncSessi
     require_network_moderator(actor)
     x=await db.scalar(select(Incident).where(Incident.public_ref==reference))
     if not x: raise HTTPException(404,"Incident not found")
+    active_assignee=await db.scalar(select(IncidentAssignment.assigned_to_telegram_id).where(
+        IncidentAssignment.incident_id==x.id,IncidentAssignment.is_active.is_(True)
+    ).order_by(IncidentAssignment.created_at.desc()).limit(1))
+    if not may_access_assigned_incident(actor.role,actor.telegram_id,active_assignee):
+        raise HTTPException(403,"This incident is assigned to another moderator")
     ev=(await db.scalars(select(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id).order_by(EvidenceMetadata.created_at.asc()))).all()
     decisions=(await db.scalars(select(ReviewDecision).where(ReviewDecision.incident_id==x.id).order_by(ReviewDecision.created_at.asc(),ReviewDecision.id.asc()))).all()
     delivery_rows=(await db.execute(select(AlertDelivery,Community).join(Community,Community.id==AlertDelivery.community_id)
@@ -1025,6 +1035,12 @@ async def evidence_upload(reference:str,file:UploadFile=File(...),actor:Actor=De
     x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
     if not x: raise HTTPException(404,"Incident not found")
     is_network_moderator = actor.role in {"network_admin","network_moderator","senior_moderator","super_admin"}
+    if is_network_moderator:
+        active_assignee=await db.scalar(select(IncidentAssignment.assigned_to_telegram_id).where(
+            IncidentAssignment.incident_id==x.id,IncidentAssignment.is_active.is_(True)
+        ).order_by(IncidentAssignment.created_at.desc()).limit(1))
+        if not may_access_assigned_incident(actor.role,actor.telegram_id,active_assignee):
+            raise HTTPException(403,"This incident is assigned to another moderator")
     is_submitter = x.submitted_by_telegram_id == actor.telegram_id
     is_reported_user = x.telegram_user_id == actor.telegram_id
     if not is_submitter and not is_reported_user and not is_network_moderator:
@@ -1098,6 +1114,13 @@ async def evidence_get(evidence_id:uuid.UUID,actor:Actor=Depends(current_actor),
     require_network_moderator(actor)
     x=await db.get(EvidenceMetadata,evidence_id)
     if not x: raise HTTPException(404,"Evidence not found")
+    incident=await db.get(Incident,x.incident_id)
+    if not incident: raise HTTPException(404,"Incident not found")
+    active_assignee=await db.scalar(select(IncidentAssignment.assigned_to_telegram_id).where(
+        IncidentAssignment.incident_id==incident.id,IncidentAssignment.is_active.is_(True)
+    ).order_by(IncidentAssignment.created_at.desc()).limit(1))
+    if not may_access_assigned_incident(actor.role,actor.telegram_id,active_assignee):
+        raise HTTPException(403,"This incident is assigned to another moderator")
     blob=await db.get(EvidenceBlob,x.storage_key)
     if not blob:
         raise HTTPException(410,"Evidence unavailable")

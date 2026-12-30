@@ -46,3 +46,16 @@ def test_empty_community_settings_patch_is_not_authorized():
     from app.review_policy import may_update_community_settings
 
     assert not may_update_community_settings("user", True, False, set())
+
+
+def test_incident_material_is_limited_to_assignee_with_senior_override():
+    from app.review_policy import may_access_assigned_incident
+
+    assert may_access_assigned_incident("network_moderator", 10, 10)
+    assert not may_access_assigned_incident("network_moderator", 11, 10)
+    assert may_access_assigned_incident("network_moderator", 11, None)
+    assert may_access_assigned_incident("network_admin", 11, 10)
+    assert may_access_assigned_incident("senior_moderator", 11, 10)
+    assert may_access_assigned_incident("super_admin", 11, 10)
+    assert not may_access_assigned_incident("user", 10, 10)
+    assert not may_access_assigned_incident("user", 10, None)
