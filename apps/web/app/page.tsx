@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { ShieldCheck, Search, Users, Activity, AlertTriangle, Fingerprint, Network, LockKeyhole, FileText, Upload, Clock3, CheckCircle2, XCircle, RefreshCw, ChevronRight, Paperclip, Gavel, Send, Building2 } from 'lucide-react';
 
 declare global {
@@ -36,6 +37,7 @@ type AccountIncident = {reference:string;category:string;status:string;summary?:
 type ModeratorOverview = {pending:number;under_review:number;disputed:number;my_decisions:number;my_approvals:number;my_rejections:number;my_assigned:number;unassigned:number;privacy_requests_pending:number};
 
 export default function Home() {
+  const pathname = usePathname();
   const [initData,setInitData]=useState('');
   const [role,setRole]=useState('guest');
   const [myTelegramId,setMyTelegramId]=useState<number|null>(null);
@@ -148,6 +150,7 @@ export default function Home() {
     else setError('Откройте приложение через Telegram для авторизации.');
   },[]);
   useEffect(()=>{loadData().catch(e=>setError(e.message||'Ошибка загрузки'))},[loadData]);
+  useEffect(()=>{if(pathname==='/admin'&&role!=='guest'&&!MOD_ROLES.includes(role))window.location.replace('/')},[pathname,role]);
 
   async function loadMoreIncidents(){
     if(!initData||loadingMoreIncidents||!incidentsHasMore)return;
@@ -445,8 +448,115 @@ export default function Home() {
     }catch(e){setError(e instanceof Error?e.message:'Ошибка загрузки файла')}
   }
 
+
+  if (pathname === '/admin') {
+    if (!MOD_ROLES.includes(role)) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>SECURITY OPERATIONS</small></div></div><a className="admin-back" href="/">На главную</a></header><section className="admin-welcome"><div><span className="eyebrow">ACCESS CONTROL</span><h1>{role==='guest'?'Проверяем доступ…':'Доступ запрещён'}</h1><p>{role==='guest'?'Подтверждаем Telegram-авторизацию.':'Эта страница доступна только администраторам и модераторам сети.'}</p></div></section></main>;
+    return <main className="shell admin-shell">
+    <header className="top admin-top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>ЦЕНТР УПРАВЛЕНИЯ СЕТЬЮ</small></div></div><a className="admin-back" href="/">← На главную</a></header>
+    <section className="admin-welcome"><div><span className="eyebrow">SECURITY OPERATIONS · CONTROL ROOM</span><h1>Панель управления</h1><p>Модерация, сообщества и контроль сетевых операций в одном месте.</p></div><span className="admin-role">{role.replaceAll('_',' ').toUpperCase()}</span></section>
+    <nav className="admin-nav">
+      {['super_admin','network_admin'].includes(role)?<a href="#communities">Сообщества сети</a>:null}
+      {['super_admin','network_admin'].includes(role)?<a href="#approvals">Заявки групп</a>:null}
+      {['super_admin','network_admin'].includes(role)?<a href="#categories">Категории</a>:null}
+      {MOD_ROLES.includes(role)?<a href="#moderation">Модерация</a>:null}
+      {role==='super_admin'?<a href="#roles">Роли</a>:null}
+      {['super_admin','network_admin'].includes(role)?<a href="#audit">Журнал</a>:null}
+    </nav>
+    <section className="admin-summary">
+      <article><small>Сообщества сети</small><b>{stats?.connected_communities??'—'}</b></article>
+      <article><small>Подтверждённые аккаунты</small><b>{stats?.approved_accounts??'—'}</b></article>
+      <article><small>Ожидают модерации</small><b>{stats?.pending_reviews??'—'}</b></article>
+      <article><small>Уведомления в очереди</small><b>{stats?.queued_alerts??'—'}</b></article>
+    </section>
+    {error&&<div className="error">{error}</div>}{notice&&<div className="notice">{notice}</div>}
+    {['super_admin','network_admin'].includes(role)&&<section id="communities" className="panel network-community-panel">
+      <div className="panel-title"><div><h2><Network/> Сообщества сети</h2><p>Централизованное управление участием, наблюдением и предупреждениями.</p></div><span className="count">{networkCommunities.length}</span></div>
+      {networkCommunities.length?networkCommunities.map(c=><div className="network-community-row" key={c.id}>
+        <div className="network-community-head"><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id} · администраторов {c.admin_ids.length} · наблюдалось аккаунтов {c.observed_accounts}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'В СЕТИ':'ОТКЛЮЧЕНО'}</span></div>
+        <div className="network-community-controls">
+          <label><input type="checkbox" checked={c.network_enabled} disabled={busy} onChange={e=>updateNetworkCommunity(c,'network_enabled',e.target.checked)}/> Участие в сети</label>
+          <label><input type="checkbox" checked={c.observations_enabled} disabled={busy||!c.network_enabled} onChange={e=>updateNetworkCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение</label>
+          <label><input type="checkbox" checked={c.alerts_enabled} disabled={busy||!c.network_enabled} onChange={e=>updateNetworkCommunity(c,'alerts_enabled',e.target.checked)}/> Предупреждения</label>
+        </div>
+      </div>):<p className="empty">Подключённых сообществ пока нет.</p>}
+    </section>}
+    {['super_admin','network_admin'].includes(role)&&<section id="categories" className="panel">
+      <div className="panel-title"><div><h2><FileText/> Категории инцидентов</h2><p>Сетевые администраторы управляют справочником категорий.</p></div><span className="count">{categories.length}</span></div>
+      <form className="form-grid" onSubmit={createCategory}>
+        <label>Код категории<input value={newCategoryCode} onChange={e=>setNewCategoryCode(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g,''))} minLength={2} maxLength={64} required placeholder="например, crypto_scam"/></label>
+        <label>Название<input value={newCategoryLabel} onChange={e=>setNewCategoryLabel(e.target.value)} minLength={2} maxLength={120} required placeholder="Название категории"/></label>
+        <label className="wide">Описание<textarea value={newCategoryDescription} onChange={e=>setNewCategoryDescription(e.target.value)} maxLength={1000} placeholder="Что относится к этой категории?"/></label>
+        <label className="wide"><span><input type="checkbox" checked={newCategoryRequiresEvidence} onChange={e=>setNewCategoryRequiresEvidence(e.target.checked)}/> Требовать доказательства</span></label>
+        <button className="wide submit" disabled={busy||newCategoryCode.length<2||newCategoryLabel.trim().length<2}>Добавить категорию</button>
+      </form>
+      {categories.map(item=><div className="privacy-row" key={item.code}><div><b>{item.label}</b><small>{item.code} · {item.description||'Без описания'} · {item.requires_evidence?'Нужны доказательства':'Доказательства необязательны'}</small></div><div className="privacy-row-actions"><span className={'status '+(item.is_active?'status-approved':'status-revoked')}>{item.is_active?'Активна':'В архиве'}</span><button className="small secondary" disabled={busy} onClick={()=>editCategory(item)}>Изменить</button><button className="small secondary" disabled={busy} onClick={()=>toggleCategory(item)}>{item.is_active?'Архивировать':'Восстановить'}</button></div></div>)}
+    </section>}
+    {['super_admin','network_admin'].includes(role)&&<section id="approvals" className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
+      {pendingCommunities.length?pendingCommunities.map(c=><div className="community-approval" key={c.id}><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id}</small><small>Администраторы: {(c.admin_ids||[]).join(', ')||'ожидается синхронизация'}</small></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>approveCommunity(c,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>approveCommunity(c,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых заявок на подключение нет.</p>}
+    </section>}
+    {MOD_ROLES.includes(role)&&<section id="moderation" className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Две независимые очереди: первичные жалобы и апелляции.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
+      {moderatorOverview?<div className="moderator-metrics">
+        <div><small>Новые жалобы</small><b>{moderatorOverview.pending}</b></div>
+        <div><small>На доработке</small><b>{moderatorOverview.under_review}</b></div>
+        <div><small>Апелляции</small><b>{moderatorOverview.disputed}</b></div>
+        <div><small>Мои решения</small><b>{moderatorOverview.my_decisions}</b></div>
+        <div><small>Одобрено мной</small><b>{moderatorOverview.my_approvals}</b></div>
+        <div><small>Отклонено мной</small><b>{moderatorOverview.my_rejections}</b></div>
+        <div><small>Назначено мне</small><b>{moderatorOverview.my_assigned}</b></div>
+        <div><small>Без ответственного</small><b>{moderatorOverview.unassigned}</b></div>
+      </div>:null}
+      <div className="moderation-tabs"><button className={moderationTab==='complaints'?'active':''} onClick={()=>{setModerationTab('complaints');setSelected(null);setIncidentStatusFilter('actionable')}}>Жалобы <span>{incidents.filter(x=>x.status!=='disputed'&&['pending','under_review'].includes(x.status)).length}</span></button><button className={moderationTab==='appeals'?'active':''} onClick={()=>{setModerationTab('appeals');setSelected(null);setIncidentStatusFilter('disputed')}}>Апелляции <span>{incidents.filter(x=>x.status==='disputed').length}</span></button></div>
+      <div className="moderation-filters"><input aria-label="Поиск заявок" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Поиск по номеру, Telegram ID, категории или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">На доработке</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Отозваны</option></select><select aria-label="Фильтр по ответственному" value={incidentAssignmentFilter} onChange={e=>setIncidentAssignmentFilter(e.target.value)}><option value="all">Все ответственные</option><option value="mine">Назначено мне</option><option value="unassigned">Без ответственного</option></select><span>{filteredIncidents.length} из {incidents.length} загружено{incidentsHasMore?' · есть ещё':''}</span></div>
+      <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small>{x.assigned_to_telegram_id?<small>Ответственный: {x.assigned_to_telegram_id}</small>:<small className="unassigned-label">Не назначено</small>}<ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'Нет заявок по выбранным фильтрам.':'Очередь пуста.'}</p>}{incidentsHasMore&&<button className="queue-more" disabled={loadingMoreIncidents} onClick={loadMoreIncidents}>{loadingMoreIncidents?'Загрузка…':'Загрузить ещё 100'}</button>}</div>
+      {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{statusLabel(selected.status)}</span></div>
+        <div className="detail-facts"><span>Telegram ID <b>{selected.telegram_id}</b></span><span>Категория <b>{categoryLabel(selected.category)}</b></span></div>
+        <div className="assignment-panel"><div><b>Ответственный модератор</b><small>{selected.assignments?.find(item=>item.is_active)?'Telegram ID '+selected.assignments.find(item=>item.is_active)?.assigned_to_telegram_id:'Дело пока не назначено'}</small></div>
+          <button className="small secondary" disabled={busy} onClick={()=>assignIncident(selected.reference)}>Взять в работу</button>
+          {['network_admin','senior_moderator','super_admin'].includes(role)?<div className="assignment-manager"><input inputMode="numeric" maxLength={15} placeholder="ID другого модератора" value={assignmentTarget} onChange={e=>setAssignmentTarget(e.target.value.replace(/\D/g,'').slice(0,15))}/><button className="small secondary" disabled={busy||!/\d{1,15}/.test(assignmentTarget)} onClick={()=>assignIncident(selected.reference,Number(assignmentTarget))}>Назначить</button></div>:null}
+          {selected.assignments?.some(item=>item.is_active)?<button className="small danger-outline" disabled={busy} onClick={()=>unassignIncident(selected.reference)}>Снять назначение</button>:null}
+        </div>
+        {selected.assignments?.length?<div className="assignment-history"><b>История назначений</b>{selected.assignments.map((item,index)=><small key={item.created_at+'-'+index}>ID {item.assigned_to_telegram_id} · {item.is_active?'текущее назначение':'завершено'} · {new Date(item.created_at).toLocaleString('ru-RU')}{item.reason?' · '+item.reason:''}</small>)}</div>:null}
+        <h4>Описание заявителя</h4><p className="description">{selected.description}</p>
+        <h4>История рассмотрения ({selected.review_history?.length||0})</h4>
+        {selected.review_history?.length?selected.review_history.map((entry,index)=><div className="review-history-item" key={entry.created_at+'-'+index}><div><b>{statusLabel(entry.previous_status)} → {statusLabel(entry.new_status)}</b><small>{new Date(entry.created_at).toLocaleString('ru-RU')} · модератор {entry.moderator_telegram_id}</small></div><p>{entry.reason}</p></div>):<p className="empty">Ранее решений по этой заявке не было.</p>}
+        <h4>Доставка уведомлений ({selected.delivery_history?.length||0}{selected.delivery_history_total>100?'/'+selected.delivery_history_total:''})</h4>
+        {selected.delivery_history?.length?selected.delivery_history.map(item=><div className="delivery-history-item" key={item.id}>
+          <div className="delivery-history-top"><b>{item.community_title}{item.community_username?' · @'+item.community_username:''}</b><span className={'delivery-state delivery-'+item.state}>{({queued:'В очереди',processing:'Отправляется',delivered:'Доставлено',failed:'Ошибка',cancelled:'Отменено'} as Record<string,string>)[item.state]||item.state}</span></div>
+          <small>{({approved:'Первичное уведомление',disputed:'Уведомление об оспаривании',revoked:'Уведомление об отзыве',upheld:'Подтверждение решения',approved_join:'Уведомление при вступлении'} as Record<string,string>)[item.event_type.split('_').slice(0,item.event_type.startsWith('approved_join')?2:1).join('_')]||item.event_type} · создано {new Date(item.created_at).toLocaleString('ru-RU')}</small>
+          <div className="delivery-meta"><span>Попыток: {item.attempts}</span>{item.delivered_at?<span>Доставлено: {new Date(item.delivered_at).toLocaleString('ru-RU')}</span>:null}{item.telegram_message_id?<span>Сообщение: {item.telegram_message_id}</span>:null}</div>
+          {item.last_error?<p className="delivery-error">Последняя ошибка: {item.last_error}</p>:null}
+        </div>):<p className="empty">Уведомления по этой заявке ещё не создавались.</p>}
+        {selected.delivery_history_total>selected.delivery_history.length?<p className="empty">Показаны последние 100 событий доставки.</p>:null}
+        <h4>Доказательства ({selected.evidence.length})</h4>
+        {selected.evidence.length?selected.evidence.map(ev=><button className="evidence-file" key={ev.id} onClick={()=>downloadEvidence(ev)}><Paperclip size={15}/>{ev.media_type}<small>{ev.sha256.slice(0,12)}…</small><span>Скачать</span></button>):<p className="empty">Файлы ещё не приложены. Одобрение невозможно без доказательства.</p>}
+        <label className="review-label">Нейтральное краткое описание для уведомления<textarea value={publicSummary} onChange={e=>setPublicSummary(e.target.value)} maxLength={300} minLength={20} placeholder="Только проверяемые факты, без оскорблений и выводов о личности."/></label>
+        <label className="review-label">Основание решения<textarea value={reviewReason} onChange={e=>setReviewReason(e.target.value)} minLength={10} maxLength={1500} placeholder="Укажите, что именно проверено и почему принято решение."/></label>
+        {selected.status==='disputed'?<div className="decision-actions"><button className="approve" disabled={busy||reviewReason.trim().length<10} onClick={()=>resolveDispute('upheld')}><CheckCircle2 size={15}/> Оставить в силе</button><button className="reject" disabled={busy||reviewReason.trim().length<10} onClick={()=>resolveDispute('overturned')}><XCircle size={15}/> Отозвать запись</button></div>:<div className="decision-actions"><button className="approve" disabled={busy||reviewReason.trim().length<10||selected.evidence.length===0||publicSummary.trim().length<20} onClick={()=>review('approved')}><CheckCircle2 size={15}/> Одобрить</button><button className="secondary" disabled={busy||reviewReason.trim().length<10} onClick={()=>review('under_review')}><Clock3 size={15}/> На доработку</button><button className="reject" disabled={busy||reviewReason.trim().length<10} onClick={()=>review('rejected')}><XCircle size={15}/> Отклонить</button></div>}
+        <small className="privacy-note"><LockKeyhole size={13}/> Материалы доступны только сетевым модераторам. Решение и доступ к доказательствам журналируются.</small>
+      </div>:<div className="detail-placeholder"><Gavel size={28}/><b>Выберите заявку</b><span>Откройте запись слева, чтобы изучить материалы и принять решение.</span></div>}</div>
+    </section>}
+    {role==='super_admin'&&<section id="roles" className="panel">
+      <div className="panel-title"><div><h2><ShieldCheck/> Управление сетевыми ролями</h2><p>Назначение модераторов и контроль административных действий.</p></div><span className="count">{roleAssignments.length}</span></div>
+      <form className="role-form" onSubmit={grantRole}>
+        <label>Telegram ID<input inputMode="numeric" maxLength={15} value={roleTelegramId} onChange={e=>setRoleTelegramId(e.target.value.replace(/\D/g,''))} placeholder="ID пользователя" required/></label>
+        <label>Роль<select value={roleValue} onChange={e=>setRoleValue(e.target.value)}><option value="network_admin">Администратор сети</option><option value="network_moderator">Сетевой модератор</option><option value="senior_moderator">Старший модератор</option></select></label>
+        <button disabled={busy||!/^\d{4,15}$/.test(roleTelegramId)}>Назначить роль</button>
+      </form>
+      {roleAssignments.length?roleAssignments.map(x=><div className="role-row" key={x.telegram_id}><div><b>{x.telegram_id}</b><small>{x.role.replaceAll('_',' ')} · назначил {x.granted_by}</small></div><button className="small danger-outline" disabled={busy} onClick={()=>revokeRole(x.telegram_id)}>Снять роль</button></div>):<p className="empty">Пока нет ролей, назначенных из панели.</p>}
+      <div className="audit-head"><h3>Журнал последних действий</h3><span>30 событий</span></div>
+      {auditRows.map((x,i)=><div className="audit-row" key={x.action+'-'+x.object_id+'-'+i}><div><b>{x.action}</b><small>{x.object_type} · {x.object_id} · исполнитель {x.actor??'system'}</small></div><time>{new Date(x.created_at).toLocaleString('ru-RU')}</time></div>)}
+    </section>}
+    {role==='network_admin'&&<section id="audit" className="panel"><div className="panel-title"><div><h2><Activity/> Журнал сетевых действий</h2><p>Последние административные и модераторские действия.</p></div><span className="count">{auditRows.length}</span></div>
+      {auditRows.map((x,i)=><div className="audit-row" key={x.action+'-'+x.object_id+'-'+i}><div><b>{x.action}</b><small>{x.object_type} · {x.object_id} · исполнитель {x.actor??'system'}</small></div><time>{new Date(x.created_at).toLocaleString('ru-RU')}</time></div>)}
+      {!auditRows.length?<p className="empty">Журнал пока пуст.</p>:null}
+    </section>}
+
+      <footer>© 2026 BLACKLIST NETWORK · Административные действия журналируются.</footer>
+    </main>;
+  }
+
   return <main className="shell">
-    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>CRYPT NETWORK · SECURITY DIVISION</small></div></div><span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
+    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>CRYPT NETWORK · SECURITY DIVISION</small></div></div>{MOD_ROLES.includes(role)&&<a className="admin-entry" href="/admin"><ShieldCheck size={14}/> Админ-панель</a>}<span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
     <section className="hero"><div className="eyebrow">CRYPT OF MALTERA · SECURITY DIVISION</div><h1>Тьма скрывает многое.<br/>Мы проверяем факты.</h1><p>Единая система проверки аккаунтов и предупреждений для Telegram-сообществ.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Централизованная модерация</span><span>ROLE: {role.replaceAll('_',' ').toUpperCase()}</span></div></section>
     {error&&<div className="error">{error}</div>}{notice&&<div className="notice">{notice}</div>}
     <section className="stats stats-compact">
@@ -505,16 +615,6 @@ export default function Home() {
       <button className="secondary" onClick={()=>{setAppealIdentifier(String((window.Telegram?.WebApp as any)?.initDataUnsafe?.user?.id||''));document.querySelector('.appeal-center')?.scrollIntoView({behavior:'smooth',block:'start'})}}>Перейти к апелляции</button>
     </section>
 
-    <section className="panel privacy-center">
-      <div className="panel-title"><div><h2><LockKeyhole/> Данные и приватность</h2><p>Экспортируй связанные с аккаунтом данные или отправь запрос на их удаление.</p></div><button className="secondary" disabled={busy} onClick={exportPrivacyData}>Экспортировать мои данные</button></div>
-      <form className="privacy-request-form" onSubmit={createPrivacyRequest}>
-        <label>Причина запроса (необязательно)<textarea value={privacyReason} onChange={e=>setPrivacyReason(e.target.value)} maxLength={1500} placeholder="Можешь описать, какие обстоятельства важно учесть."/></label>
-        <button className="secondary" type="submit" disabled={busy}>Запросить удаление данных</button>
-      </form>
-      <p className="form-note">Запрос рассматривается модератором. Одобрение само по себе не удаляет данные: исполнение проводится отдельно после проверки правовых оснований и связанных обязательств.</p>
-      {privacyRequests.length?privacyRequests.map(row=><div className="privacy-request-row" key={row.id}><div><b>{row.type==='deletion'?'Удаление данных':'Запрос'}</b><small>{new Date(row.created_at).toLocaleString('ru-RU')}</small>{row.review_note?<p>{row.review_note}</p>:null}</div><span className={'status status-'+(row.status==='approved'?'approved':row.status==='rejected'?'rejected':'pending')}>{({pending:'На рассмотрении',approved:'Одобрен',rejected:'Отклонён',withdrawn:'Отозван'} as Record<string,string>)[row.status]||row.status}</span>{row.status==='pending'?<button className="small danger-outline" disabled={busy} onClick={()=>withdrawPrivacyRequest(row)}>Отозвать</button>:null}</div>):<p className="empty">Запросов на обработку данных пока нет.</p>}
-    </section>
-
     <section className="panel appeal-center">
       <div className="panel-title"><div><h2><Gavel/> Подать апелляцию</h2><p>Найди запись по своему Telegram ID или username и выбери конкретную жалобу, которую оспариваешь.</p></div></div>
       <div className="lookup"><input placeholder="Твой Telegram ID или @username" value={appealIdentifier} onChange={e=>setAppealIdentifier(e.target.value.trim())}/><button disabled={appealLookupBusy||!appealIdentifier.trim()} onClick={findAppealRecords}><Search size={16}/>{appealLookupBusy?'Поиск…':'Найти мои жалобы'}</button></div>
@@ -523,90 +623,6 @@ export default function Home() {
       </div>}
     </section>
 
-    {['super_admin','network_admin'].includes(role)&&<section className="panel network-community-panel">
-      <div className="panel-title"><div><h2><Network/> Сообщества сети</h2><p>Централизованное управление участием, наблюдением и предупреждениями.</p></div><span className="count">{networkCommunities.length}</span></div>
-      {networkCommunities.length?networkCommunities.map(c=><div className="network-community-row" key={c.id}>
-        <div className="network-community-head"><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id} · администраторов {c.admin_ids.length} · наблюдалось аккаунтов {c.observed_accounts}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'В СЕТИ':'ОТКЛЮЧЕНО'}</span></div>
-        <div className="network-community-controls">
-          <label><input type="checkbox" checked={c.network_enabled} disabled={busy} onChange={e=>updateNetworkCommunity(c,'network_enabled',e.target.checked)}/> Участие в сети</label>
-          <label><input type="checkbox" checked={c.observations_enabled} disabled={busy||!c.network_enabled} onChange={e=>updateNetworkCommunity(c,'observations_enabled',e.target.checked)}/> Наблюдение</label>
-          <label><input type="checkbox" checked={c.alerts_enabled} disabled={busy||!c.network_enabled} onChange={e=>updateNetworkCommunity(c,'alerts_enabled',e.target.checked)}/> Предупреждения</label>
-        </div>
-      </div>):<p className="empty">Подключённых сообществ пока нет.</p>}
-    </section>}
-    {['super_admin','network_admin'].includes(role)&&<section className="panel">
-      <div className="panel-title"><div><h2><FileText/> Категории инцидентов</h2><p>Сетевые администраторы управляют справочником категорий.</p></div><span className="count">{categories.length}</span></div>
-      <form className="form-grid" onSubmit={createCategory}>
-        <label>Код категории<input value={newCategoryCode} onChange={e=>setNewCategoryCode(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g,''))} minLength={2} maxLength={64} required placeholder="например, crypto_scam"/></label>
-        <label>Название<input value={newCategoryLabel} onChange={e=>setNewCategoryLabel(e.target.value)} minLength={2} maxLength={120} required placeholder="Название категории"/></label>
-        <label className="wide">Описание<textarea value={newCategoryDescription} onChange={e=>setNewCategoryDescription(e.target.value)} maxLength={1000} placeholder="Что относится к этой категории?"/></label>
-        <label className="wide"><span><input type="checkbox" checked={newCategoryRequiresEvidence} onChange={e=>setNewCategoryRequiresEvidence(e.target.checked)}/> Требовать доказательства</span></label>
-        <button className="wide submit" disabled={busy||newCategoryCode.length<2||newCategoryLabel.trim().length<2}>Добавить категорию</button>
-      </form>
-      {categories.map(item=><div className="privacy-row" key={item.code}><div><b>{item.label}</b><small>{item.code} · {item.description||'Без описания'} · {item.requires_evidence?'Нужны доказательства':'Доказательства необязательны'}</small></div><div className="privacy-row-actions"><span className={'status '+(item.is_active?'status-approved':'status-revoked')}>{item.is_active?'Активна':'В архиве'}</span><button className="small secondary" disabled={busy} onClick={()=>editCategory(item)}>Изменить</button><button className="small secondary" disabled={busy} onClick={()=>toggleCategory(item)}>{item.is_active?'Архивировать':'Восстановить'}</button></div></div>)}
-    </section>}
-    {['super_admin','network_admin'].includes(role)&&<section className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
-      {pendingCommunities.length?pendingCommunities.map(c=><div className="community-approval" key={c.id}><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id}</small><small>Администраторы: {(c.admin_ids||[]).join(', ')||'ожидается синхронизация'}</small></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>approveCommunity(c,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>approveCommunity(c,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых заявок на подключение нет.</p>}
-    </section>}
-    {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><LockKeyhole/> Запросы приватности</h2><p>Одобрение фиксирует решение, но не запускает автоматическое удаление данных.</p></div><span className="count">{pendingPrivacyRequests.length}</span></div>
-      {pendingPrivacyRequests.length?pendingPrivacyRequests.map(row=><div className="privacy-request-row" key={row.id}><div><b>Telegram ID {row.telegram_id} · {row.type==='deletion'?'Удаление данных':row.type}</b><small>{new Date(row.created_at).toLocaleString('ru-RU')}</small><p>{row.reason||'Причина не указана.'}</p></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>reviewPrivacyRequest(row,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>reviewPrivacyRequest(row,'reject')}>Отклонить</button></div></div>):<p className="empty">Нет ожидающих запросов.</p>}
-    </section>}
-    {MOD_ROLES.includes(role)&&<section className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Две независимые очереди: первичные жалобы и апелляции.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>
-      {moderatorOverview?<div className="moderator-metrics">
-        <div><small>Новые жалобы</small><b>{moderatorOverview.pending}</b></div>
-        <div><small>На доработке</small><b>{moderatorOverview.under_review}</b></div>
-        <div><small>Апелляции</small><b>{moderatorOverview.disputed}</b></div>
-        <div><small>Мои решения</small><b>{moderatorOverview.my_decisions}</b></div>
-        <div><small>Одобрено мной</small><b>{moderatorOverview.my_approvals}</b></div>
-        <div><small>Отклонено мной</small><b>{moderatorOverview.my_rejections}</b></div>
-        <div><small>Назначено мне</small><b>{moderatorOverview.my_assigned}</b></div>
-        <div><small>Без ответственного</small><b>{moderatorOverview.unassigned}</b></div>
-      </div>:null}
-      <div className="moderation-tabs"><button className={moderationTab==='complaints'?'active':''} onClick={()=>{setModerationTab('complaints');setSelected(null);setIncidentStatusFilter('actionable')}}>Жалобы <span>{incidents.filter(x=>x.status!=='disputed'&&['pending','under_review'].includes(x.status)).length}</span></button><button className={moderationTab==='appeals'?'active':''} onClick={()=>{setModerationTab('appeals');setSelected(null);setIncidentStatusFilter('disputed')}}>Апелляции <span>{incidents.filter(x=>x.status==='disputed').length}</span></button></div>
-      <div className="moderation-filters"><input aria-label="Поиск заявок" value={incidentSearch} onChange={e=>setIncidentSearch(e.target.value)} placeholder="Поиск по номеру, Telegram ID, категории или описанию"/><select aria-label="Фильтр по статусу" value={incidentStatusFilter} onChange={e=>setIncidentStatusFilter(e.target.value)}><option value="actionable">Требуют действий</option><option value="all">Все статусы</option><option value="pending">Ожидают проверки</option><option value="under_review">На доработке</option><option value="disputed">Оспариваются</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option><option value="revoked">Отозваны</option></select><select aria-label="Фильтр по ответственному" value={incidentAssignmentFilter} onChange={e=>setIncidentAssignmentFilter(e.target.value)}><option value="all">Все ответственные</option><option value="mine">Назначено мне</option><option value="unassigned">Без ответственного</option></select><span>{filteredIncidents.length} из {incidents.length} загружено{incidentsHasMore?' · есть ещё':''}</span></div>
-      <div className="moderation-layout"><div className="queue">{filteredIncidents.map(x=><button key={x.reference} className={'queue-item '+(selected?.reference===x.reference?'active':'')} onClick={()=>openIncident(x.reference)}><span className="queue-top"><b>{x.reference}</b><span className={'status status-'+x.status}>{x.status}</span></span><small>Telegram ID: {x.telegram_id}</small><small>{x.category} · {new Date(x.created_at).toLocaleDateString('ru-RU')}</small>{x.assigned_to_telegram_id?<small>Ответственный: {x.assigned_to_telegram_id}</small>:<small className="unassigned-label">Не назначено</small>}<ChevronRight size={15}/></button>)}{!filteredIncidents.length&&<p className="empty">{incidents.length?'Нет заявок по выбранным фильтрам.':'Очередь пуста.'}</p>}{incidentsHasMore&&<button className="queue-more" disabled={loadingMoreIncidents} onClick={loadMoreIncidents}>{loadingMoreIncidents?'Загрузка…':'Загрузить ещё 100'}</button>}</div>
-      {selected?<div className="detail"><div className="detail-head"><div><span className="eyebrow">INCIDENT REVIEW</span><h3>{selected.reference}</h3></div><span className={'status status-'+selected.status}>{statusLabel(selected.status)}</span></div>
-        <div className="detail-facts"><span>Telegram ID <b>{selected.telegram_id}</b></span><span>Категория <b>{categoryLabel(selected.category)}</b></span></div>
-        <div className="assignment-panel"><div><b>Ответственный модератор</b><small>{selected.assignments?.find(item=>item.is_active)?'Telegram ID '+selected.assignments.find(item=>item.is_active)?.assigned_to_telegram_id:'Дело пока не назначено'}</small></div>
-          <button className="small secondary" disabled={busy} onClick={()=>assignIncident(selected.reference)}>Взять в работу</button>
-          {['network_admin','senior_moderator','super_admin'].includes(role)?<div className="assignment-manager"><input inputMode="numeric" maxLength={15} placeholder="ID другого модератора" value={assignmentTarget} onChange={e=>setAssignmentTarget(e.target.value.replace(/\D/g,'').slice(0,15))}/><button className="small secondary" disabled={busy||!/\d{1,15}/.test(assignmentTarget)} onClick={()=>assignIncident(selected.reference,Number(assignmentTarget))}>Назначить</button></div>:null}
-          {selected.assignments?.some(item=>item.is_active)?<button className="small danger-outline" disabled={busy} onClick={()=>unassignIncident(selected.reference)}>Снять назначение</button>:null}
-        </div>
-        {selected.assignments?.length?<div className="assignment-history"><b>История назначений</b>{selected.assignments.map((item,index)=><small key={item.created_at+'-'+index}>ID {item.assigned_to_telegram_id} · {item.is_active?'текущее назначение':'завершено'} · {new Date(item.created_at).toLocaleString('ru-RU')}{item.reason?' · '+item.reason:''}</small>)}</div>:null}
-        <h4>Описание заявителя</h4><p className="description">{selected.description}</p>
-        <h4>История рассмотрения ({selected.review_history?.length||0})</h4>
-        {selected.review_history?.length?selected.review_history.map((entry,index)=><div className="review-history-item" key={entry.created_at+'-'+index}><div><b>{statusLabel(entry.previous_status)} → {statusLabel(entry.new_status)}</b><small>{new Date(entry.created_at).toLocaleString('ru-RU')} · модератор {entry.moderator_telegram_id}</small></div><p>{entry.reason}</p></div>):<p className="empty">Ранее решений по этой заявке не было.</p>}
-        <h4>Доставка уведомлений ({selected.delivery_history?.length||0}{selected.delivery_history_total>100?'/'+selected.delivery_history_total:''})</h4>
-        {selected.delivery_history?.length?selected.delivery_history.map(item=><div className="delivery-history-item" key={item.id}>
-          <div className="delivery-history-top"><b>{item.community_title}{item.community_username?' · @'+item.community_username:''}</b><span className={'delivery-state delivery-'+item.state}>{({queued:'В очереди',processing:'Отправляется',delivered:'Доставлено',failed:'Ошибка',cancelled:'Отменено'} as Record<string,string>)[item.state]||item.state}</span></div>
-          <small>{({approved:'Первичное уведомление',disputed:'Уведомление об оспаривании',revoked:'Уведомление об отзыве',upheld:'Подтверждение решения',approved_join:'Уведомление при вступлении'} as Record<string,string>)[item.event_type.split('_').slice(0,item.event_type.startsWith('approved_join')?2:1).join('_')]||item.event_type} · создано {new Date(item.created_at).toLocaleString('ru-RU')}</small>
-          <div className="delivery-meta"><span>Попыток: {item.attempts}</span>{item.delivered_at?<span>Доставлено: {new Date(item.delivered_at).toLocaleString('ru-RU')}</span>:null}{item.telegram_message_id?<span>Сообщение: {item.telegram_message_id}</span>:null}</div>
-          {item.last_error?<p className="delivery-error">Последняя ошибка: {item.last_error}</p>:null}
-        </div>):<p className="empty">Уведомления по этой заявке ещё не создавались.</p>}
-        {selected.delivery_history_total>selected.delivery_history.length?<p className="empty">Показаны последние 100 событий доставки.</p>:null}
-        <h4>Доказательства ({selected.evidence.length})</h4>
-        {selected.evidence.length?selected.evidence.map(ev=><button className="evidence-file" key={ev.id} onClick={()=>downloadEvidence(ev)}><Paperclip size={15}/>{ev.media_type}<small>{ev.sha256.slice(0,12)}…</small><span>Скачать</span></button>):<p className="empty">Файлы ещё не приложены. Одобрение невозможно без доказательства.</p>}
-        <label className="review-label">Нейтральное краткое описание для уведомления<textarea value={publicSummary} onChange={e=>setPublicSummary(e.target.value)} maxLength={300} minLength={20} placeholder="Только проверяемые факты, без оскорблений и выводов о личности."/></label>
-        <label className="review-label">Основание решения<textarea value={reviewReason} onChange={e=>setReviewReason(e.target.value)} minLength={10} maxLength={1500} placeholder="Укажите, что именно проверено и почему принято решение."/></label>
-        {selected.status==='disputed'?<div className="decision-actions"><button className="approve" disabled={busy||reviewReason.trim().length<10} onClick={()=>resolveDispute('upheld')}><CheckCircle2 size={15}/> Оставить в силе</button><button className="reject" disabled={busy||reviewReason.trim().length<10} onClick={()=>resolveDispute('overturned')}><XCircle size={15}/> Отозвать запись</button></div>:<div className="decision-actions"><button className="approve" disabled={busy||reviewReason.trim().length<10||selected.evidence.length===0||publicSummary.trim().length<20} onClick={()=>review('approved')}><CheckCircle2 size={15}/> Одобрить</button><button className="secondary" disabled={busy||reviewReason.trim().length<10} onClick={()=>review('under_review')}><Clock3 size={15}/> На доработку</button><button className="reject" disabled={busy||reviewReason.trim().length<10} onClick={()=>review('rejected')}><XCircle size={15}/> Отклонить</button></div>}
-        <small className="privacy-note"><LockKeyhole size={13}/> Материалы доступны только сетевым модераторам. Решение и доступ к доказательствам журналируются.</small>
-      </div>:<div className="detail-placeholder"><Gavel size={28}/><b>Выберите заявку</b><span>Откройте запись слева, чтобы изучить материалы и принять решение.</span></div>}</div>
-    </section>}
-    {role==='super_admin'&&<section className="panel">
-      <div className="panel-title"><div><h2><ShieldCheck/> Управление сетевыми ролями</h2><p>Назначение модераторов и контроль административных действий.</p></div><span className="count">{roleAssignments.length}</span></div>
-      <form className="role-form" onSubmit={grantRole}>
-        <label>Telegram ID<input inputMode="numeric" maxLength={15} value={roleTelegramId} onChange={e=>setRoleTelegramId(e.target.value.replace(/\D/g,''))} placeholder="ID пользователя" required/></label>
-        <label>Роль<select value={roleValue} onChange={e=>setRoleValue(e.target.value)}><option value="network_admin">Администратор сети</option><option value="network_moderator">Сетевой модератор</option><option value="senior_moderator">Старший модератор</option></select></label>
-        <button disabled={busy||!/^\d{4,15}$/.test(roleTelegramId)}>Назначить роль</button>
-      </form>
-      {roleAssignments.length?roleAssignments.map(x=><div className="role-row" key={x.telegram_id}><div><b>{x.telegram_id}</b><small>{x.role.replaceAll('_',' ')} · назначил {x.granted_by}</small></div><button className="small danger-outline" disabled={busy} onClick={()=>revokeRole(x.telegram_id)}>Снять роль</button></div>):<p className="empty">Пока нет ролей, назначенных из панели.</p>}
-      <div className="audit-head"><h3>Журнал последних действий</h3><span>30 событий</span></div>
-      {auditRows.map((x,i)=><div className="audit-row" key={x.action+'-'+x.object_id+'-'+i}><div><b>{x.action}</b><small>{x.object_type} · {x.object_id} · исполнитель {x.actor??'system'}</small></div><time>{new Date(x.created_at).toLocaleString('ru-RU')}</time></div>)}
-    </section>}
-    {role==='network_admin'&&<section className="panel"><div className="panel-title"><div><h2><Activity/> Журнал сетевых действий</h2><p>Последние административные и модераторские действия.</p></div><span className="count">{auditRows.length}</span></div>
-      {auditRows.map((x,i)=><div className="audit-row" key={x.action+'-'+x.object_id+'-'+i}><div><b>{x.action}</b><small>{x.object_type} · {x.object_id} · исполнитель {x.actor??'system'}</small></div><time>{new Date(x.created_at).toLocaleString('ru-RU')}</time></div>)}
-      {!auditRows.length?<p className="empty">Журнал пока пуст.</p>:null}
-    </section>}
     <footer>© 2026 BLACKLIST NETWORK · Telegram ID идентифицирует аккаунт, а не личность человека. Отсутствие совпадений не гарантирует безопасность.</footer>
   </main>
 }
