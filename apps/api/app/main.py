@@ -108,8 +108,12 @@ def create_and_send_encrypted_backup() -> int:
             data=b"".join(parts),
             headers={"Content-Type":f"multipart/form-data; boundary={boundary}"},
             method="POST")
-        with urlopen(request,timeout=120) as response:
-            result=json.loads(response.read().decode("utf-8"))
+        try:
+            with urlopen(request,timeout=120) as response:
+                result=json.loads(response.read().decode("utf-8"))
+        except Exception as exc:
+            # Never let urllib include the bot-token URL in service logs.
+            raise RuntimeError(f"Telegram backup delivery failed ({type(exc).__name__})") from None
         if not result.get("ok"):
             raise RuntimeError(f"Telegram rejected backup delivery to superadmin {chat_id}")
         sent+=1
