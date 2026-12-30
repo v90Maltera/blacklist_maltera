@@ -1445,11 +1445,12 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
         "truncated": export_truncated,
         "privacy_requests": [{"id": str(x.id), "type": x.request_type, "status": x.status,
             "reason": x.reason, "created_at": x.created_at, "review_note": x.review_note,
-            "reviewed_at": x.reviewed_at} for x in requests],
+            "reviewed_by_telegram_id": x.reviewed_by_telegram_id, "reviewed_at": x.reviewed_at}
+            for x in requests],
         "limitations": ["Evidence file contents and other users' private data are excluded; metadata for files uploaded by this account is included. Descriptions submitted by other accounts are withheld to reduce disclosure of their private information.",
             "Review history includes decisions initiated by this account; other reviewers' private notes are excluded.",
             "Audit export includes action names and timestamps, not internal details that may reference other accounts.",
-            "Large evidence, assignment and audit histories are capped at the latest 500 entries per category; see the truncated flags.",
+            "Large evidence, assignment, review and audit histories are capped at the latest 500 entries per category; see the truncated flags.",
             "Telegram ID identifies an account, not a verified real-world identity."]
     }
 
@@ -1477,7 +1478,8 @@ async def my_privacy_requests(actor: Actor = Depends(current_actor), db: AsyncSe
         PrivacyRequest.telegram_user_id == actor.telegram_id
     ).order_by(PrivacyRequest.created_at.desc()).limit(50))).all()
     return [{"id": str(x.id), "type": x.request_type, "status": x.status, "reason": x.reason,
-        "review_note": x.review_note, "created_at": x.created_at, "reviewed_at": x.reviewed_at} for x in rows]
+        "review_note": x.review_note, "reviewed_by_telegram_id": x.reviewed_by_telegram_id,
+        "created_at": x.created_at, "reviewed_at": x.reviewed_at} for x in rows]
 
 @app.delete("/api/v1/privacy/requests/{request_id}")
 async def withdraw_privacy_request(request_id: uuid.UUID, actor: Actor = Depends(current_actor),
