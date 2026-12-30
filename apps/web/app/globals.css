@@ -85,6 +85,8 @@ button:not(.secondary):not(.approve):not(.reject):not(.danger-outline):not(.queu
 .admin-shell>.panel{scroll-margin-top:78px}
 @media(max-width:650px){.admin-welcome{align-items:flex-start;flex-direction:column;padding:20px}.admin-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-summary article{padding:12px}.admin-summary b{font-size:20px}.admin-entry{padding:0 9px;font-size:10px}.admin-top{gap:8px}.admin-top .brand small{font-size:8px}.admin-back{padding:0 9px}}
 
+.backup-history{display:grid;gap:8px;margin:12px 0;padding:13px;border:1px solid var(--line);border-radius:12px;background:#0d1116}.backup-history> b{font-size:12px}.backup-history-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}.backup-history-row>div{display:grid;gap:4px;min-width:0}.backup-history-row>div>b{font-size:11px}.backup-history-row small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}.backup-history-row .status{flex-shrink:0}@media(max-width:520px){.backup-history-row{align-items:flex-start;flex-direction:column}}
+
 /* Clear, persistent action feedback */
 .notice,.error{position:fixed;z-index:1000;top:14px;left:50%;transform:translateX(-50%);width:min(680px,calc(100vw - 28px));margin:0;box-shadow:0 14px 44px #0009;backdrop-filter:blur(14px);line-height:1.5;font-size:13px;animation:feedback-in .2s ease-out}
 .notice{background:#261A22ef;border-color:#704454;color:#E7C2CD}

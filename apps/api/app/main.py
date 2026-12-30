@@ -1483,9 +1483,19 @@ async def network_operations(actor:Actor=Depends(current_actor),db:AsyncSession=
     require_superadmin(actor)
     async def count(query):
         return int(await db.scalar(query) or 0)
-    last_backup=await db.scalar(select(AuditEvent).where(AuditEvent.action=="backup.completed").order_by(AuditEvent.created_at.desc()).limit(1))
+    backup_rows=(await db.scalars(select(AuditEvent).where(
+        AuditEvent.action.in_(["backup.completed","backup.failed"])
+    ).order_by(AuditEvent.created_at.desc()).limit(10))).all()
+    last_backup=next((row for row in backup_rows if row.action=="backup.completed"),None)
+    last_backup_attempt=backup_rows[0] if backup_rows else None
     last_retention=await db.scalar(select(AuditEvent).where(AuditEvent.action.like("retention.%")).order_by(AuditEvent.created_at.desc()).limit(1))
     backup_configured=bool(settings.bot_token and settings.superadmin_ids and os.getenv("EVIDENCE_ENCRYPTION_KEY") and shutil.which("pg_dump"))
+    backup_history=[{
+        "status":"completed" if row.action=="backup.completed" else "failed",
+        "created_at":row.created_at,
+        "encrypted_bytes":(row.details or {}).get("encrypted_bytes"),
+        "detail":(row.details or {}).get("message") or (row.details or {}).get("reason") or None
+    } for row in backup_rows]
     return {
         "active_communities":await count(select(func.count()).select_from(Community).where(Community.is_active.is_(True),Community.network_enabled.is_(True))),
         "approved_accounts":await count(select(func.count(func.distinct(Incident.telegram_user_id))).select_from(Incident).where(Incident.status==IncidentStatus.approved,Incident.telegram_user_id>0)),
@@ -1498,6 +1508,9 @@ async def network_operations(actor:Actor=Depends(current_actor),db:AsyncSession=
         "backup_configured":backup_configured,
         "last_backup_at":last_backup.created_at if last_backup else None,
         "last_backup_bytes":(last_backup.details or {}).get("encrypted_bytes") if last_backup else None,
+        "last_backup_attempt_at":last_backup_attempt.created_at if last_backup_attempt else None,
+        "last_backup_attempt_status":("completed" if last_backup_attempt.action=="backup.completed" else "failed") if last_backup_attempt else None,
+        "backup_history":backup_history,
         "last_retention_at":last_retention.created_at if last_retention else None
     }
 
