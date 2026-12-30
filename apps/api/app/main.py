@@ -1398,16 +1398,16 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
     uploaded_evidence = uploaded_evidence[:500]
     assignments = assignments[:500]
     audit_rows = audit_rows[:500]
-    incident_ids = [x.id for x in incidents]
-    decisions = []
-    if incident_ids:
-        rows = (await db.scalars(select(ReviewDecision).where(
-            ReviewDecision.incident_id.in_(incident_ids),
-            ReviewDecision.moderator_telegram_id == actor.telegram_id
-        ).order_by(ReviewDecision.created_at.asc()))).all()
-        decisions = [{"incident_reference": next((i.public_ref for i in incidents if i.id == r.incident_id), None),
-            "previous_status": r.previous_status.value, "new_status": r.new_status.value,
-            "reason": r.reason, "created_at": r.created_at} for r in rows]
+    review_rows = (await db.execute(select(ReviewDecision, Incident).join(
+        Incident, Incident.id == ReviewDecision.incident_id
+    ).where(ReviewDecision.moderator_telegram_id == actor.telegram_id
+    ).order_by(ReviewDecision.created_at.desc()).limit(501))).all()
+    export_truncated["review_history"] = len(review_rows) > 500
+    review_rows = review_rows[:500]
+    decisions = [{"incident_reference": incident.public_ref,
+        "previous_status": decision.previous_status.value, "new_status": decision.new_status.value,
+        "reason": decision.reason, "created_at": decision.created_at}
+        for decision, incident in review_rows]
     await audit(db, actor.telegram_id, "privacy.data_exported", "telegram_user", actor.telegram_id)
     await db.commit()
     return {
