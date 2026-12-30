@@ -1353,7 +1353,7 @@ class PrivacyReview(BaseModel):
 
 @app.get("/api/v1/privacy/export")
 async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession = Depends(db_session)):
-    """Export account-linked records without exposing evidence payloads or other users' data."""
+    """Export account-linked records while excluding other users' private data."""
     incidents = (await db.scalars(select(Incident).where(
         or_(Incident.submitted_by_telegram_id == actor.telegram_id,
             Incident.telegram_user_id == actor.telegram_id)
@@ -1364,6 +1364,28 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
     requests = (await db.scalars(select(PrivacyRequest).where(
         PrivacyRequest.telegram_user_id == actor.telegram_id
     ).order_by(PrivacyRequest.created_at.desc()))).all()
+    aliases = (await db.scalars(select(AccountAlias).where(
+        AccountAlias.telegram_user_id == actor.telegram_id
+    ).order_by(AccountAlias.last_seen_at.desc()))).all()
+    owned_communities = (await db.scalars(select(Community).where(
+        Community.owner_telegram_id == actor.telegram_id
+    ).order_by(Community.created_at.desc()))).all()
+    admin_rows = (await db.execute(select(CommunityAdmin, Community).join(
+        Community, Community.id == CommunityAdmin.community_id
+    ).where(CommunityAdmin.telegram_user_id == actor.telegram_id
+    ).order_by(Community.title.asc()))).all()
+    assignments = (await db.execute(select(IncidentAssignment, Incident).join(
+        Incident, Incident.id == IncidentAssignment.incident_id
+    ).where(or_(
+        IncidentAssignment.assigned_to_telegram_id == actor.telegram_id,
+        IncidentAssignment.assigned_by_telegram_id == actor.telegram_id
+    )).order_by(IncidentAssignment.created_at.desc()).limit(500))).all()
+    role_assignment = await db.scalar(select(NetworkRoleAssignment).where(
+        NetworkRoleAssignment.telegram_user_id == actor.telegram_id
+    ))
+    audit_rows = (await db.scalars(select(AuditEvent).where(
+        AuditEvent.actor_telegram_id == actor.telegram_id
+    ).order_by(AuditEvent.created_at.desc()).limit(500))).all()
     incident_ids = [x.id for x in incidents]
     decisions = []
     if incident_ids:
@@ -1379,17 +1401,35 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
     return {
         "exported_at": datetime.now(timezone.utc),
         "account": {"telegram_id": actor.telegram_id, "username": actor.username, "first_name": actor.first_name},
+        "account_aliases": [{"username": x.username, "last_seen_at": x.last_seen_at, "source": x.source} for x in aliases],
         "incidents": [{"reference": x.public_ref, "telegram_id": x.telegram_user_id,
             "category": x.category, "description": x.description, "public_summary": x.public_summary,
             "status": x.status.value, "submitted_by_me": x.submitted_by_telegram_id == actor.telegram_id,
             "created_at": x.created_at, "updated_at": x.updated_at} for x in incidents],
         "observations": [{"community_id": str(x.community_id), "first_seen_at": x.first_seen_at,
             "last_seen_at": x.last_seen_at, "source": x.source} for x in observations],
+        "community_ownership": [{"community_id": str(x.id), "title": x.title, "username": x.username,
+            "is_active": x.is_active, "network_enabled": x.network_enabled,
+            "alerts_enabled": x.alerts_enabled, "observations_enabled": x.observations_enabled,
+            "alert_categories": x.alert_categories or []} for x in owned_communities],
+        "community_admin_memberships": [{"community_id": str(c.id), "title": c.title,
+            "is_active": row.is_active, "updated_at": row.updated_at} for row, c in admin_rows],
+        "network_role": ({"role": role_assignment.role, "granted_at": role_assignment.created_at}
+            if role_assignment else None),
+        "incident_assignments": [{"incident_reference": incident.public_ref,
+            "assigned_to_me": row.assigned_to_telegram_id == actor.telegram_id,
+            "assigned_by_me": row.assigned_by_telegram_id == actor.telegram_id,
+            "is_active": row.is_active, "reason": row.reason, "created_at": row.created_at}
+            for row, incident in assignments],
         "review_history": decisions,
+        "audit_actions": [{"action": x.action, "object_type": x.object_type,
+            "created_at": x.created_at} for x in audit_rows],
         "privacy_requests": [{"id": str(x.id), "type": x.request_type, "status": x.status,
-            "reason": x.reason, "created_at": x.created_at, "review_note": x.review_note} for x in requests],
-        "limitations": ["Evidence file contents are excluded; this export includes no private files.",
-            "Review history includes actions initiated by this account; other reviewers' private notes are excluded.",
+            "reason": x.reason, "created_at": x.created_at, "review_note": x.review_note,
+            "reviewed_at": x.reviewed_at} for x in requests],
+        "limitations": ["Evidence file contents and other users' private data are excluded.",
+            "Review history includes decisions initiated by this account; other reviewers' private notes are excluded.",
+            "Audit export includes action names and timestamps, not internal details that may reference other accounts.",
             "Telegram ID identifies an account, not a verified real-world identity."]
     }
 
