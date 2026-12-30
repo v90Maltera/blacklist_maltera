@@ -8,6 +8,9 @@ import logging
 import os
 import re
 import secrets
+import subprocess
+import tempfile
+import shutil
 import uuid
 from urllib.request import Request, urlopen
 
@@ -16,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_, and_, text, delete
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import Actor, current_actor, require_network_moderator, require_network_admin, require_superadmin
@@ -47,18 +51,110 @@ async def retention_scheduler():
         await asyncio.sleep(interval)
 
 
+def create_and_send_encrypted_backup() -> int:
+    """Create a compressed PostgreSQL dump and deliver it encrypted to superadmins."""
+    if not settings.bot_token:
+        raise RuntimeError("BOT_TOKEN is required for offsite backup delivery")
+    recipients=sorted(settings.ids(settings.superadmin_ids))
+    if not recipients:
+        raise RuntimeError("SUPERADMIN_IDS is empty; no private backup destination is configured")
+    if not shutil.which("pg_dump"):
+        raise RuntimeError("PostgreSQL 17 client (pg_dump) is not installed")
+    db_url=make_url(settings.database_url)
+    if not db_url.host or not db_url.database:
+        raise RuntimeError("DATABASE_URL is missing host or database")
+    pg_env=os.environ.copy()
+    pg_env.update({
+        "PGHOST":db_url.host,
+        "PGPORT":str(db_url.port or 5432),
+        "PGUSER":db_url.username or "",
+        "PGPASSWORD":db_url.password or "",
+        "PGDATABASE":db_url.database,
+        "PGSSLMODE":"require",
+    })
+    max_dump_bytes=max(1_000_000,int(os.getenv("BACKUP_MAX_DUMP_BYTES","33000000")))
+    with tempfile.TemporaryDirectory(prefix="blacklist-backup-") as temp_dir:
+        dump_path=os.path.join(temp_dir,"blacklist-network.dump")
+        with open(dump_path,"wb") as output:
+            result=subprocess.run(
+                ["pg_dump","--format=custom","--no-owner","--no-acl","--no-password"],
+                env=pg_env,stdout=output,stderr=subprocess.PIPE,timeout=300,check=False)
+        if result.returncode:
+            detail=result.stderr.decode("utf-8",errors="replace")[-1200:]
+            raise RuntimeError("pg_dump failed: "+detail)
+        dump_size=os.path.getsize(dump_path)
+        if dump_size>max_dump_bytes:
+            raise RuntimeError(f"Encrypted backup skipped: database dump is {dump_size} bytes; configured limit is {max_dump_bytes}")
+        with open(dump_path,"rb") as source:
+            encrypted=encrypt_evidence(source.read())
+    if len(encrypted)>49_000_000:
+        raise RuntimeError("Encrypted backup exceeds Telegram's document size limit")
+    stamp=datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    filename=f"blacklist-network-backup-{stamp}.dump.enc"
+    boundary="----blacklist"+secrets.token_hex(18)
+    caption=("BLACKLIST NETWORK — ежедневная резервная копия базы. "
+        "Файл зашифрован; для восстановления требуется EVIDENCE_ENCRYPTION_KEY.")
+    sent=0
+    for chat_id in recipients:
+        parts=[
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat_id}\r\n".encode(),
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n{caption}\r\n".encode(),
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{filename}\"\r\nContent-Type: application/octet-stream\r\n\r\n".encode(),
+            encrypted,
+            f"\r\n--{boundary}--\r\n".encode(),
+        ]
+        request=Request(
+            f"https://api.telegram.org/bot{settings.bot_token}/sendDocument",
+            data=b"".join(parts),
+            headers={"Content-Type":f"multipart/form-data; boundary={boundary}"},
+            method="POST")
+        with urlopen(request,timeout=120) as response:
+            result=json.loads(response.read().decode("utf-8"))
+        if not result.get("ok"):
+            raise RuntimeError(f"Telegram rejected backup delivery to superadmin {chat_id}")
+        sent+=1
+    log.info("Encrypted database backup delivered to %s superadmin chat(s); bytes=%s",sent,len(encrypted))
+    return len(encrypted)
+
+
+async def backup_scheduler():
+    """Deliver one encrypted offsite database backup per day to configured superadmins."""
+    interval=max(3600,int(os.getenv("BACKUP_INTERVAL_SECONDS","86400")))
+    await asyncio.sleep(300)
+    while True:
+        try:
+            async with SessionLocal() as session:
+                last=await session.scalar(select(func.max(AuditEvent.created_at)).where(
+                    AuditEvent.action=="backup.completed"))
+            if last and (datetime.now(timezone.utc)-last).total_seconds()<interval:
+                await asyncio.sleep(min(interval,3600))
+                continue
+            encrypted_bytes=await asyncio.to_thread(create_and_send_encrypted_backup)
+            async with SessionLocal() as session:
+                await audit(session,None,"backup.completed","backup","daily",{"encrypted_bytes":encrypted_bytes})
+                await session.commit()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Encrypted offsite backup failed; retrying in one hour")
+            await asyncio.sleep(3600)
+            continue
+        await asyncio.sleep(interval)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if settings.app_env != "production":
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
     retention_task = asyncio.create_task(retention_scheduler()) if settings.app_env == "production" else None
+    backup_task = asyncio.create_task(backup_scheduler()) if settings.app_env == "production" else None
     try:
         yield
     finally:
-        if retention_task:
-            retention_task.cancel()
-            await asyncio.gather(retention_task, return_exceptions=True)
+        tasks=[task for task in (retention_task,backup_task) if task]
+        for task in tasks: task.cancel()
+        if tasks: await asyncio.gather(*tasks,return_exceptions=True)
         await engine.dispose()
 
 app = FastAPI(title="BLACKLIST NETWORK API", version="0.4.0", lifespan=lifespan)
