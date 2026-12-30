@@ -27,15 +27,15 @@ Observations begin only after the bot is installed and only from Telegram update
 - Assigned network moderators review their cases and access only the case material assigned to them. Network admins, senior moderators and super administrators retain oversight access. A report submitter cannot review, resolve, or revoke their own incident, and a privacy requester cannot approve or reject their own request.
 - Super administrators manage network roles and access the central audit log.
 - The API uses Telegram WebApp `initData` verification for user sessions and a separate internal secret for bot/worker endpoints.
-- Evidence is not public. The API uses a bucket-scoped storage identity; the root storage credentials are reserved for initialization.
+- Evidence is not public. In the deployed Render configuration, encrypted evidence bytes are stored in the managed PostgreSQL `evidence_blobs` table alongside separate metadata rows. Uploads are bounded by `EVIDENCE_DATABASE_MAX_BYTES`; the API encrypts bytes with `EVIDENCE_ENCRYPTION_KEY` before committing them. The repository also contains an S3-compatible storage helper for other deployment modes, but it is not the active evidence path in the current Render configuration.
 - The service has no public accusation wall, public comments, crowd voting or public evidence gallery.
 
 ## Security controls
 
 - Evidence uploads are scanned by ClamAV before persistence. Uploads fail closed if the scanner is unavailable.
-- New evidence payloads are Fernet-encrypted in the API before local or S3-compatible persistence. The same `EVIDENCE_ENCRYPTION_KEY` must be configured on every API instance and backed up separately. Loss of the key makes newly encrypted evidence unrecoverable.
-- Objects written before application encryption was introduced remain readable as legacy plaintext until the resumable key-rotation script is run; that script encrypts legacy objects as well as rotating old Fernet keys.
-- S3-compatible storage is private; the API uses a dedicated bucket-scoped identity.
+- Evidence payloads are Fernet-encrypted in the API before they are stored in PostgreSQL. The same `EVIDENCE_ENCRYPTION_KEY` must be configured on every API instance and backed up separately. Loss of the key makes encrypted evidence and off-site database dumps unrecoverable.
+- Evidence metadata and encrypted payloads are separate database rows (`evidence_metadata` and `evidence_blobs`). The API checks the configured database evidence quota before accepting an upload.
+- The current Render service uses `EVIDENCE_STORAGE_BACKEND=database`; do not assume that an S3 bucket or S3-scoped API identity is active for evidence in this environment. The optional S3-compatible helper and local Compose configuration are separate deployment paths and must be validated independently before use.
 - API and internal responses disable HTTP caching. Audit events record moderation and operational actions.
 - Backups are stored locally and can optionally be replicated to an external HTTPS S3-compatible bucket with SHA-256 metadata verification and server-side encryption.
 
@@ -53,8 +53,8 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 | Alert delivery history | Retained to support corrections, revocations and auditability |
 | Audit events | Retained; no automatic purge rule currently applies |
 | Privacy requests | Retained; no automatic purge rule currently applies |
-| Local PostgreSQL backup dumps | Files use owner-only permissions (`0600`); volume/disk encryption must be provided by the host; rotated after 14 days by default |
-| Off-site backup dumps | Not deleted by the replication worker; configure lifecycle retention at the storage provider |
+| PostgreSQL database, including encrypted evidence blobs | Stored by the managed database provider; confirm provider-side encryption, retention, access controls and point-in-time recovery settings |
+| Off-site encrypted database dumps | Delivered to configured superadmin Telegram chats; retention and independent recovery copies must be managed by the operator |
 
 ## User rights workflow and known limitation
 
