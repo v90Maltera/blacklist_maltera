@@ -67,3 +67,20 @@ button:not(.secondary):not(.approve):not(.reject):not(.danger-outline):not(.queu
 .network-community-panel{display:grid;gap:12px}.network-community-row{padding:12px;border:1px solid var(--line);border-radius:12px;background:#0d0b12}.network-community-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.network-community-head>div{display:grid;gap:4px;min-width:0}.network-community-head small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}.network-community-controls{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}.network-community-controls label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px}@media(max-width:520px){.network-community-head{align-items:flex-start;flex-direction:column}}
 
 .community-category-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0d0b12}.community-category-settings>b{grid-column:1/-1;font-size:12px}.community-category-settings>small{grid-column:1/-1;color:var(--muted);font-size:10px}.community-category-settings label{display:flex;align-items:flex-start;gap:7px;font-size:11px;color:var(--muted)}@media(max-width:520px){.community-category-settings{grid-template-columns:1fr}}
+
+/* Dedicated network control room */
+.admin-entry,.admin-back{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 13px;border:1px solid #63414b;border-radius:10px;background:linear-gradient(110deg,#38212a,#251c23);color:#f0dce1;text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap}
+.admin-entry:hover,.admin-back:hover{border-color:#a36b7b;background:#432632}
+.admin-welcome{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:25px 26px;margin:18px 0 12px;border:1px solid #49313a;border-radius:16px;background:radial-gradient(ellipse at 85% 0%,#71344435,transparent 48%),linear-gradient(125deg,#21191e,#15191e)}
+.admin-welcome h1{margin:8px 0;font:800 clamp(24px,4vw,34px) Manrope,sans-serif;letter-spacing:-.7px}
+.admin-welcome p{margin:0;color:var(--muted);font-size:12px;line-height:1.55}
+.admin-role{padding:8px 11px;border:1px solid #59404a;border-radius:8px;background:#21191e;color:#d8b7bf;font-size:9px;letter-spacing:1px;white-space:nowrap}
+.admin-nav{position:sticky;top:8px;z-index:5;display:flex;gap:7px;overflow-x:auto;padding:8px;margin:0 0 13px;border:1px solid var(--line);border-radius:12px;background:#11161bdc;backdrop-filter:blur(12px)}
+.admin-nav a{flex:0 0 auto;padding:9px 12px;border-radius:8px;background:#1c2229;color:#cbd0d6;text-decoration:none;font-size:11px;font-weight:650}
+.admin-nav a:hover{background:#34242b;color:#f0dce1}
+.admin-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 18px}
+.admin-summary article{display:grid;gap:7px;min-width:0;padding:15px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(145deg,#171c22,#12161b)}
+.admin-summary small{color:var(--muted);font-size:10px;line-height:1.35}
+.admin-summary b{font:750 24px Manrope;color:var(--text)}
+.admin-shell>.panel{scroll-margin-top:78px}
+@media(max-width:650px){.admin-welcome{align-items:flex-start;flex-direction:column;padding:20px}.admin-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-summary article{padding:12px}.admin-summary b{font-size:20px}.admin-entry{padding:0 9px;font-size:10px}.admin-top{gap:8px}.admin-top .brand small{font-size:8px}.admin-back{padding:0 9px}}
