@@ -93,6 +93,10 @@ def check_internal(secret: str | None):
         raise HTTPException(401, "Invalid internal service credential")
 
 async def enforce_rate_limit(db: AsyncSession, actor_id: int, action: str, maximum: int, window_seconds: int):
+    # Serialize checks per actor/action so parallel requests cannot race past the limit.
+    await db.execute(select(func.pg_advisory_xact_lock(
+        func.hashtextextended(f"{actor_id}:{action}", 0)
+    )))
     cutoff=datetime.now(timezone.utc)-timedelta(seconds=window_seconds)
     used=await db.scalar(select(func.count()).select_from(RateLimitEvent).where(
         RateLimitEvent.actor_telegram_id==actor_id,RateLimitEvent.action==action,
