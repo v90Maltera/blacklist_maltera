@@ -371,6 +371,7 @@ async def my_communities(actor: Actor = Depends(current_actor), db: AsyncSession
         result.append({"id":str(community.id),"chat_id":community.telegram_chat_id,
             "title":community.title,"username":community.username,
             "network_enabled":community.network_enabled,"alerts_enabled":community.alerts_enabled,
+            "observations_enabled":community.observations_enabled,"alert_categories":community.alert_categories or [],
             "is_owner":is_owner,"admin_ids":list(admin_ids)})
     return result
 
