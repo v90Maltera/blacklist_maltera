@@ -54,7 +54,7 @@ An alert is limited to communities where the account was observed while the bot 
 
 Access is role-limited:
 
-- Community administrators/moderators can manage information for communities where they are authorized.
+- Community administrators can toggle local alerts and view confirmed-account counts for their communities. Community owners additionally manage local administrator access, observation settings and alert categories for communities they own.
 - Assigned network moderators can review their cases and relevant private evidence. Network administrators, senior moderators and super administrators retain oversight access.
 - Network administrators/super administrators can perform restricted network operations and access audit information where authorized.
 - Hosting, database, object-storage, malware-scanning, backup and messaging providers may process information as service providers, but only if actually configured by the operator.
