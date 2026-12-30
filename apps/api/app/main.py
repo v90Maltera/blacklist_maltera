@@ -450,8 +450,6 @@ async def my_communities_overview(actor: Actor = Depends(current_actor), db: Asy
         CommunityAdmin.telegram_user_id==actor.telegram_id,CommunityAdmin.is_active.is_(True),Community.is_active.is_(True)))).scalars().all()
     result=[]
     for community in rows:
-        observed=await db.scalar(select(func.count()).select_from(CommunityAccountObservation).where(
-            CommunityAccountObservation.community_id==community.id)) or 0
         confirmed_scammer_accounts=await db.scalar(
             select(func.count(func.distinct(CommunityAccountObservation.telegram_user_id)))
             .select_from(CommunityAccountObservation)
@@ -459,7 +457,7 @@ async def my_communities_overview(actor: Actor = Depends(current_actor), db: Asy
             .where(CommunityAccountObservation.community_id==community.id,
                 Incident.status==IncidentStatus.approved)
         ) or 0
-        result.append({"id":str(community.id),"observed_accounts":observed,
+        result.append({"id":str(community.id),
             "confirmed_scammer_accounts":confirmed_scammer_accounts})
     return result
 
