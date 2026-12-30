@@ -1367,6 +1367,10 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
     aliases = (await db.scalars(select(AccountAlias).where(
         AccountAlias.telegram_user_id == actor.telegram_id
     ).order_by(AccountAlias.last_seen_at.desc()))).all()
+    uploaded_evidence = (await db.execute(select(EvidenceMetadata, Incident).join(
+        Incident, Incident.id == EvidenceMetadata.incident_id
+    ).where(EvidenceMetadata.uploaded_by_telegram_id == actor.telegram_id
+    ).order_by(EvidenceMetadata.created_at.desc()).limit(500))).all()
     owned_communities = (await db.scalars(select(Community).where(
         Community.owner_telegram_id == actor.telegram_id
     ).order_by(Community.created_at.desc()))).all()
@@ -1400,8 +1404,11 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
     await db.commit()
     return {
         "exported_at": datetime.now(timezone.utc),
-        "account": {"telegram_id": actor.telegram_id, "username": actor.username, "first_name": actor.first_name},
+        "account": {"telegram_id": actor.telegram_id, "username": actor.username, "first_name": actor.first_name, "effective_role": actor.role},
         "account_aliases": [{"username": x.username, "last_seen_at": x.last_seen_at, "source": x.source} for x in aliases],
+        "uploaded_evidence_metadata": [{"incident_reference": incident.public_ref,
+            "media_type": evidence.media_type, "sha256": evidence.sha256, "created_at": evidence.created_at}
+            for evidence, incident in uploaded_evidence],
         "incidents": [{"reference": x.public_ref, "telegram_id": x.telegram_user_id,
             "category": x.category, "description": x.description, "public_summary": x.public_summary,
             "status": x.status.value, "submitted_by_me": x.submitted_by_telegram_id == actor.telegram_id,
@@ -1427,7 +1434,7 @@ async def privacy_export(actor: Actor = Depends(current_actor), db: AsyncSession
         "privacy_requests": [{"id": str(x.id), "type": x.request_type, "status": x.status,
             "reason": x.reason, "created_at": x.created_at, "review_note": x.review_note,
             "reviewed_at": x.reviewed_at} for x in requests],
-        "limitations": ["Evidence file contents and other users' private data are excluded.",
+        "limitations": ["Evidence file contents and other users' private data are excluded; metadata for files uploaded by this account is included.",
             "Review history includes decisions initiated by this account; other reviewers' private notes are excluded.",
             "Audit export includes action names and timestamps, not internal details that may reference other accounts.",
             "Telegram ID identifies an account, not a verified real-world identity."]
