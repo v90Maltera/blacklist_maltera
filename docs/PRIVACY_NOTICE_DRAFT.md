@@ -11,7 +11,7 @@
 
 ## 1. What this service does
 
-BLACKLIST NETWORK helps participating Telegram communities exchange limited incident alerts about Telegram accounts. Community submissions are reviewed by network moderators before an incident can become active. An alert is not a finding of legal responsibility, a verified real-world identity, or proof that an account holder committed wrongdoing.
+MALTERA BLACKLIST helps participating Telegram communities exchange limited incident alerts about Telegram accounts. Community submissions are reviewed by network moderators before an incident can become active. An alert is not a finding of legal responsibility, a verified real-world identity, or proof that an account holder committed wrongdoing.
 
 The service does not scan all Telegram chats and cannot retrieve a complete historical member list. Observations begin only after a community installs the bot and are limited to updates Telegram makes available to it. A missing match is not a guarantee that an account is safe.
 

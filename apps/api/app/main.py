@@ -1,4 +1,4 @@
-"""BLACKLIST NETWORK API: incident intake, central review, observations and alerts."""
+"""MALTERA BLACKLIST API: incident intake, central review, observations and alerts."""
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
 import asyncio
@@ -79,7 +79,7 @@ def create_and_send_encrypted_backup() -> int:
     })
     max_dump_bytes=max(1_000_000,int(os.getenv("BACKUP_MAX_DUMP_BYTES","33000000")))
     with tempfile.TemporaryDirectory(prefix="blacklist-backup-") as temp_dir:
-        dump_path=os.path.join(temp_dir,"blacklist-network.dump")
+        dump_path=os.path.join(temp_dir,"maltera-blacklist.dump")
         with open(dump_path,"wb") as output:
             result=subprocess.run(
                 ["pg_dump","--format=custom","--no-owner","--no-acl","--no-password"],
@@ -95,9 +95,9 @@ def create_and_send_encrypted_backup() -> int:
     if len(encrypted)>49_000_000:
         raise RuntimeError("Encrypted backup exceeds Telegram's document size limit")
     stamp=datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    filename=f"blacklist-network-backup-{stamp}.dump.enc"
+    filename=f"maltera-blacklist-backup-{stamp}.dump.enc"
     boundary="----blacklist"+secrets.token_hex(18)
-    caption=("BLACKLIST NETWORK — ежедневная резервная копия базы. "
+    caption=("MALTERA BLACKLIST — ежедневная резервная копия базы. "
         "Файл зашифрован; для восстановления требуется EVIDENCE_ENCRYPTION_KEY.")
     sent=0
     for chat_id in recipients:
@@ -175,7 +175,7 @@ async def lifespan(_: FastAPI):
         if tasks: await asyncio.gather(*tasks,return_exceptions=True)
         await engine.dispose()
 
-app = FastAPI(title="BLACKLIST NETWORK API", version="0.4.0", lifespan=lifespan)
+app = FastAPI(title="MALTERA BLACKLIST API", version="0.4.0", lifespan=lifespan)
 log = logging.getLogger("blacklist.privacy")
 log.setLevel(logging.INFO)
 allowed_origins = {origin.strip() for origin in settings.web_origin.split(",") if origin.strip()}
