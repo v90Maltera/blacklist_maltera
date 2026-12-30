@@ -600,7 +600,7 @@ export default function Home() {
       </div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
     </section>
 
-    <section className="panel"><div className="panel-title"><div><h2><FileText/> Мои заявки</h2><p>История обращений и возможность оспорить запись.</p></div></div>
+    <section className="panel"><div className="panel-title"><div><h2><FileText/> Мои заявки</h2><p>История обращений и возможность оспорить запись.</p></div>
       {(communities.some(c=>c.network_enabled)||MOD_ROLES.includes(role))?<button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть':'Новая заявка'}</button>:<span className="form-note">Отправлять заявки могут администраторы подключённых Telegram-сообществ.</span>}</div>
       {showSubmit&&<form className="form-grid" onSubmit={submitIncident}>
         {communities.some(c=>c.network_enabled)?<label>Сообщество<select value={submissionCommunityChatId} onChange={e=>setSubmissionCommunityChatId(e.target.value)} required={!MOD_ROLES.includes(role)}><option value="">Выбери сообщество</option>{communities.filter(c=>c.network_enabled).map(c=><option key={c.id} value={String(c.chat_id)}>{c.title}</option>)}</select></label>:null}
