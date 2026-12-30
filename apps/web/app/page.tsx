@@ -490,7 +490,7 @@ export default function Home() {
     <section className="admin-welcome"><div><span className="eyebrow">SECURITY OPERATIONS · CONTROL ROOM</span><h1>Панель управления</h1><p>Модерация, сообщества и контроль сетевых операций в одном месте.</p></div><span className="admin-role">{role.replaceAll('_',' ').toUpperCase()}</span></section>
     <nav className="admin-nav">
       {['super_admin','network_admin'].includes(role)?<a href="#communities">Сообщества сети</a>:null}
-      {['super_admin','network_admin'].includes(role)?<a href="#approvals">Заявки групп</a>:null}
+      {role==='super_admin'?<a href="#approvals">Заявки групп</a>:null}
       {['super_admin','network_admin'].includes(role)?<a href="#categories">Категории</a>:null}
       {MOD_ROLES.includes(role)?<a href="#moderation">Модерация</a>:null}
       {role==='super_admin'?<a href="#roles">Роли</a>:null}
@@ -526,7 +526,7 @@ export default function Home() {
       </form>
       {categories.map(item=><div className="privacy-row" key={item.code}><div><b>{item.label}</b><small>{item.code} · {item.description||'Без описания'} · {item.requires_evidence?'Нужны доказательства':'Доказательства необязательны'}</small></div><div className="privacy-row-actions"><span className={'status '+(item.is_active?'status-approved':'status-revoked')}>{item.is_active?'Активна':'В архиве'}</span><button className="small secondary" disabled={busy} onClick={()=>editCategory(item)}>Изменить</button><button className="small secondary" disabled={busy} onClick={()=>toggleCategory(item)}>{item.is_active?'Архивировать':'Восстановить'}</button></div></div>)}
     </section>}
-    {['super_admin','network_admin'].includes(role)&&<section id="approvals" className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
+    {role==='super_admin'&&<section id="approvals" className="panel approval-panel"><div className="panel-title"><div><h2><Building2/> Заявки групп на подключение</h2><p>Новые сообщества не участвуют в поиске и рассылке до твоего одобрения.</p></div><span className="count">{pendingCommunities.length}</span></div>
       {pendingCommunities.length?pendingCommunities.map(c=><div className="community-approval" key={c.id}><div><b>{c.title}</b><small>{c.username?'@'+c.username+' · ':''}ID {c.chat_id}</small><small>Администраторы: {(c.admin_ids||[]).join(', ')||'ожидается синхронизация'}</small></div><div className="decision-actions"><button className="approve" disabled={busy} onClick={()=>approveCommunity(c,'approve')}>Одобрить</button><button className="reject" disabled={busy} onClick={()=>approveCommunity(c,'reject')}>Отклонить</button></div></div>):<p className="empty">Новых заявок на подключение нет.</p>}
     </section>}
     {MOD_ROLES.includes(role)&&<section id="moderation" className="panel"><div className="panel-title"><div><h2><Gavel/> Центр модерации</h2><p>Две независимые очереди: первичные жалобы и апелляции.</p></div><button className="secondary" onClick={()=>loadData()}><RefreshCw size={14}/> Обновить</button></div>

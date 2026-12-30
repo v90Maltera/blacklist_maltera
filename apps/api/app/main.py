@@ -579,7 +579,7 @@ async def update_network_community(community_id:uuid.UUID,payload:CommunitySetti
 
 @app.get("/api/v1/network/communities/pending")
 async def pending_communities(actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
-    require_network_admin(actor)
+    require_superadmin(actor)
     rows=(await db.execute(select(Community).where(Community.is_active.is_(True),Community.network_enabled.is_(False),
         select(CommunityAdmin.id).where(CommunityAdmin.community_id==Community.id,CommunityAdmin.is_active.is_(True)).exists()
     ).order_by(Community.created_at.asc()))).scalars().all()
@@ -593,7 +593,7 @@ async def pending_communities(actor:Actor=Depends(current_actor),db:AsyncSession
 
 @app.post("/api/v1/network/communities/{community_id}/approve")
 async def approve_community(community_id:uuid.UUID,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
-    require_network_admin(actor)
+    require_superadmin(actor)
     community=await db.scalar(select(Community).where(Community.id==community_id).with_for_update())
     if not community or not community.is_active: raise HTTPException(404,"Community request not found")
     if community.network_enabled: return {"approved":True,"already_approved":True}
@@ -606,7 +606,7 @@ async def approve_community(community_id:uuid.UUID,actor:Actor=Depends(current_a
 
 @app.post("/api/v1/network/communities/{community_id}/reject")
 async def reject_community(community_id:uuid.UUID,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
-    require_network_admin(actor)
+    require_superadmin(actor)
     community=await db.scalar(select(Community).where(Community.id==community_id).with_for_update())
     if not community or not community.is_active: raise HTTPException(404,"Community request not found")
     community.is_active=False
