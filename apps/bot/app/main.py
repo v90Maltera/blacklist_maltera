@@ -1,4 +1,4 @@
-"""BLACKLIST NETWORK Telegram observer and alert delivery worker."""
+"""MALTERA BLACKLIST Telegram observer and alert delivery worker."""
 import asyncio
 import logging
 import os
@@ -134,19 +134,19 @@ async def main() -> None:
                     await asyncio.sleep(2)
                     continue
                 if item["event_type"].startswith("approved"):
-                    text = (f"⚠️ BLACKLIST NETWORK — проверенное предупреждение\n\nАккаунт ID: {item['telegram_id']}\n"
+                    text = (f"⚠️ MALTERA BLACKLIST — проверенное предупреждение\n\nАккаунт ID: {item['telegram_id']}\n"
                             f"Категория: {item['category']}\nИнцидент: {item['reference']}\nКраткое описание: {item['summary']}\n\n"
                             "Информация относится к Telegram-аккаунту, а не к установленной личности. Проверяйте контекст перед решениями.")
                 elif item["event_type"].startswith("upheld"):
-                    text = (f"ℹ️ BLACKLIST NETWORK — РЕЗУЛЬТАТ ПЕРЕСМОТРА\n\n"
+                    text = (f"ℹ️ MALTERA BLACKLIST — РЕЗУЛЬТАТ ПЕРЕСМОТРА\n\n"
                             f"Оспаривание записи {item['reference']} по аккаунту ID {item['telegram_id']} рассмотрено.\n"
                             "Центральная модерация оставила первоначальное решение в силе.")
                 elif item["event_type"].startswith("disputed"):
-                    text = (f"ℹ️ BLACKLIST NETWORK — ЗАПИСЬ ОСПАРИВАЕТСЯ\n\n"
+                    text = (f"ℹ️ MALTERA BLACKLIST — ЗАПИСЬ ОСПАРИВАЕТСЯ\n\n"
                             f"Поступило оспаривание записи {item['reference']} по аккаунту ID {item['telegram_id']}.\n"
                             "Не считайте запись окончательным выводом до завершения пересмотра.")
                 else:
-                    text = f"ℹ️ BLACKLIST NETWORK — ОТЗЫВ ЗАПИСИ\n\nЗапись {item['reference']} по аккаунту ID {item['telegram_id']} отозвана. Не используйте предыдущие предупреждения как действующие."
+                    text = f"ℹ️ MALTERA BLACKLIST — ОТЗЫВ ЗАПИСИ\n\nЗапись {item['reference']} по аккаунту ID {item['telegram_id']} отозвана. Не используйте предыдущие предупреждения как действующие."
                 try:
                     sent = await bot.send_message(item["chat_id"], text, disable_web_page_preview=True)
                 except Exception as exc:
@@ -158,7 +158,7 @@ async def main() -> None:
                         continue
                     if result.get("state") == "failed":
                         alert_ids = {int(value.strip()) for value in os.getenv("OPS_ALERT_CHAT_IDS", "").split(",") if value.strip().isdigit()}
-                        notice = (f"🚨 BLACKLIST NETWORK: доставка предупреждения окончательно не удалась.\n"
+                        notice = (f"🚨 MALTERA BLACKLIST: доставка предупреждения окончательно не удалась.\n"
                                   f"Инцидент: {item.get('reference', 'unknown')}\n"
                                   f"Сообщество: {item.get('chat_id', 'unknown')}\n"
                                   f"Ошибка: {str(exc)[:300]}")

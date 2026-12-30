@@ -254,7 +254,7 @@ export default function Home() {
     if(!window.confirm('Подтвердить: '+verb+' группу «'+c.title+'»?'))return;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/network/communities/'+c.id+'/'+decision,{method:'POST'});
-      setNotice(decision==='approve'?'Группа подключена к BLACKLIST NETWORK.':'Заявка группы отклонена.');await loadData();
+      setNotice(decision==='approve'?'Сообщество подключено к MALTERA BLACKLIST.':'Заявка группы отклонена.');await loadData();
     }catch(e){setError(e instanceof Error?e.message:'Не удалось обработать заявку группы')}
     finally{setBusy(false)}
   }
@@ -330,7 +330,7 @@ export default function Home() {
   }
 
   async function disconnectCommunity(c:Community){
-    if(!window.confirm('Отключить '+c.title+' от BLACKLIST NETWORK?'))return;
+    if(!window.confirm('Отключить '+c.title+' от MALTERA BLACKLIST?'))return;
     setBusy(true);setError('');setNotice('');
     try{await request('/api/v1/my-communities/'+c.id+'/disconnect',{method:'POST'});setNotice('Сообщество отключено от сети.');await loadData()}
     catch(e){setError(e instanceof Error?e.message:'Не удалось отключить сообщество')}
@@ -457,7 +457,7 @@ export default function Home() {
 
 
   if (pathname === '/admin') {
-    if (!MOD_ROLES.includes(role)) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>BLACKLIST <i>NETWORK</i></b><small>SECURITY OPERATIONS</small></div></div><a className="admin-back" href="/">На главную</a></header><section className="admin-welcome"><div><span className="eyebrow">ACCESS CONTROL</span><h1>{role==='guest'?'Проверяем доступ…':'Доступ запрещён'}</h1><p>{role==='guest'?'Подтверждаем Telegram-авторизацию.':'Эта страница доступна только администраторам и модераторам сети.'}</p></div></section></main>;
+    if (!MOD_ROLES.includes(role)) return <main className="shell"><header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>CRYPT OF MALTERA · SECURITY OPERATIONS</small></div></div><a className="admin-back" href="/">На главную</a></header><section className="admin-welcome"><div><span className="eyebrow">ACCESS CONTROL</span><h1>{role==='guest'?'Проверяем доступ…':'Доступ запрещён'}</h1><p>{role==='guest'?'Подтверждаем Telegram-авторизацию.':'Эта страница доступна только администраторам и модераторам сети.'}</p></div></section></main>;
     return <main className="shell admin-shell">
     <header className="top admin-top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>ЦЕНТР УПРАВЛЕНИЯ СЕТЬЮ · СКЛЕП</small></div></div><a className="admin-back" href="/">← На главную</a></header>
     <section className="admin-welcome"><div><span className="eyebrow">SECURITY OPERATIONS · CONTROL ROOM</span><h1>Панель управления</h1><p>Модерация, сообщества и контроль сетевых операций в одном месте.</p></div><span className="admin-role">{role.replaceAll('_',' ').toUpperCase()}</span></section>
@@ -581,7 +581,7 @@ export default function Home() {
     <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Подключение сообщества, уведомления и статистика подтверждённых скамеров.</p></div><span className="count">{communities.length}</span></div>
       {communities.length?communities.map(c=><div className="community-card" key={c.id}>
         <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id} · {c.is_owner?'Владелец сообщества':'Администратор сообщества'}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
-        {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения владельцем BLACKLIST NETWORK.</p>:null}
+        {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения главным администратором MALTERA BLACKLIST.</p>:null}
         {c.network_enabled&&communityMetrics[c.id]?<div className="community-metrics">
           <div><small>Подтверждённых скамеров в сообществе</small><b>{communityMetrics[c.id].confirmed_scammer_accounts}</b></div>
         </div>:null}
