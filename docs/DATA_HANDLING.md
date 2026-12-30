@@ -58,7 +58,7 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 
 ## User rights workflow and known limitation
 
-- A user can request an export of data associated with their Telegram account. The current export includes incident records involving the account, its community observations, privacy requests and review actions initiated by that account; evidence file bytes, other reviewers' private notes, delivery history and central audit logs are excluded.
+- A user can request an export of data associated with their Telegram account. The current export includes incident records involving the account, account aliases, observations, community ownership and admin memberships, a network role assignment (if any), incident assignments created by or assigned to the account, review actions initiated by that account, action names/timestamps from the account's own audit events, and privacy requests. Evidence file bytes, other reviewers' private notes, delivery history and audit-event details that may reference other accounts are excluded.
 - A user can submit a deletion request, withdraw it while it is still pending, and authorized network moderators can approve or reject it.
 - Withdrawal changes only the request status; it does not delete account data.
 - An approved deletion request does not erase every incident involving the requester. If the account appears in several complaints, only the specific incident whose appeal was upheld (API dispute outcome `overturned`, resulting in `revoked`) is eligible for removal/redaction. Other complaints remain intact, including those whose appeals were rejected and whose incident decisions remain in force.
@@ -66,7 +66,7 @@ Defaults are configurable. Retention is an engineering control, not a final lega
 - Only the appealed incident is changed. Other incidents involving the same Telegram account, their evidence, and other submitters' records remain untouched.
 - Correction deliveries are queued only for communities that received the original approved alert. Each pending correction temporarily retains the original Telegram ID in its own delivery snapshot; the API clears that snapshot after Telegram confirms successful delivery. Failed evidence cleanup returns a retryable error before the database transaction commits.
 - **The separate generic privacy-request workflow is still decision-only.** Approving that request does not execute account-wide erasure or invoke the successful-appeal operation. Do not describe a generic deletion request as completed merely because it was approved.
-- Other reviewers' private notes are excluded from a user's export.
+- Other reviewers' private notes are excluded from a user's export. Community ownership and admin membership are included only for communities where the account has that relationship; no other community member roster is exported.
 - Corrections and revocations are delivered to communities that received the original alert; they are not suppressed by a community's network disconnect.
 
 ## Related policy and operations drafts

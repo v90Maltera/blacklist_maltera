@@ -19,7 +19,7 @@ This checklist distinguishes repository work from activities that require an ope
 - [ ] Choose the legal operator/controller and fill every required placeholder in the privacy notice and terms.
 - [ ] Obtain independent legal review for operating jurisdictions, lawful bases, rights handling, cross-border transfers, age restrictions, terms, liability and retention.
 - [ ] Approve a data-retention and deletion/anonymization policy, including approved incidents, evidence, correction obligations, audit trails, legal holds and backups.
-- [ ] Define, legally review and implement any broader generic privacy-request deletion/anonymization workflow; its current approval records a decision only and does not erase account-wide data.
+- [ ] Define, legally review and implement any broader generic privacy-request deletion/anonymization workflow; the user export and review queue are now available, but approval still records a decision only and does not erase account-wide data.
 - [ ] Verify the successful-appeal redaction and evidence-cleanup path in staging, including retry after storage failure and delivery-snapshot clearing after Telegram acknowledgement.
 - [ ] Provision a dedicated staging host and DNS records; install Docker Compose and Caddy; use `ops/Caddyfile.example` after replacing domains and matching `WEBHOOK_PATH`.
 - [ ] Configure TLS, firewall, host/disk encryption, monitoring, backups and secret management.
