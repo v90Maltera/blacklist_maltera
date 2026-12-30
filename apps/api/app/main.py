@@ -144,8 +144,17 @@ async def backup_scheduler():
                 await session.commit()
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except Exception as exc:
             log.exception("Encrypted offsite backup failed; retrying in one hour")
+            try:
+                async with SessionLocal() as session:
+                    await audit(session,None,"backup.failed","backup","daily",{
+                        "error_type":type(exc).__name__,
+                        "message":"Резервная копия не создана или не доставлена. Подробности доступны в защищённых логах службы."
+                    })
+                    await session.commit()
+            except Exception:
+                log.exception("Could not persist encrypted backup failure to audit history")
             await asyncio.sleep(3600)
             continue
         await asyncio.sleep(interval)
