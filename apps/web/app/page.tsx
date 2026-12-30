@@ -608,7 +608,17 @@ export default function Home() {
     <section className="panel"><div className="panel-title"><div><h2><Building2/> Мои сообщества</h2><p>Статус подключения, уведомления и статистика подтверждённых аккаунтов.</p></div><span className="count">{communities.length}</span></div>
       {communities.length?communities.map(c=><div className="community-card" key={c.id}>
         <div className="community"><div className="community-icon"><Users size={17}/></div><div><b>{c.title}</b><small>{c.username?'@'+c.username:'Telegram chat '+c.chat_id} · {c.is_owner?'Владелец сообщества':'Администратор сообщества'}</small></div><span className={c.network_enabled?'connected':'disconnected'}>{c.network_enabled?'ПОДКЛЮЧЕНО':'ОЖИДАЕТ ОДОБРЕНИЯ'}</span></div>
-        {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления вклюwner)&&<section className="panel community-delivery-list"><div className="panel-title"><div><h2><Activity/> Уведомления сообщества</h2><p>История доставки предупреждений без раскрытия приватных доказательств.</p></div><span className="count">{communityDeliveries.length}</span></div>{communityDeliveries.length?communityDeliveries.map(row=><div className="community-delivery-row" key={row.id}><div><b>{row.community_title} · {row.incident_reference}</b><small>{row.event_type} · {row.state} · попыток: {row.attempts} · {new Date(row.created_at).toLocaleString('ru-RU')}</small>{row.last_error?<small className="delivery-error">{row.last_error}</small>:null}</div>{row.state==='failed'?<button className="small secondary" disabled={busy} onClick={()=>retryCommunityDelivery(row)}>Повторить</button>:null}</div>):<p className="empty">История уведомлений пока пуста.</p>}</section>}
+        {!c.network_enabled?<p className="community-pending-note">Заявка зарегистрирована. Сеть, поиск и уведомления включатся после одобрения главным администратором MALTERA BLACKLIST.</p>:null}
+        {c.network_enabled&&communityMetrics[c.id]?<div className="community-metrics">
+          <div><small>Подтверждённых скамеров в сообществе</small><b>{communityMetrics[c.id].confirmed_scammer_accounts}</b></div>
+        </div>:null}
+        <div className="community-controls">
+          {c.network_enabled?<label><input type="checkbox" checked={c.alerts_enabled} disabled={busy} onChange={e=>updateCommunity(c,'alerts_enabled',e.target.checked)}/> Уведомления о подтверждённых скамерах</label>:<span className="form-note">Настройки станут доступны после одобрения заявки.</span>}
+        </div>
+        
+      </div>):<p className="empty">Пока нет подключённых сообществ с подтверждёнными правами администратора. Добавьте бота в группу и выдайте ему права администратора.</p>}
+    </section>
+    
 
     <section className="panel"><div className="panel-title"><div><h2><FileText/> Мои заявки</h2><p>История обращений и возможность оспорить запись.</p></div>
       <button className="secondary" onClick={()=>setShowSubmit(v=>!v)}><Send size={15}/>{showSubmit?'Закрыть':'Новая заявка'}</button></div>
