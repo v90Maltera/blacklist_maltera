@@ -175,3 +175,15 @@ def delete_evidence(key: str) -> None:
         (LOCAL_ROOT / key).unlink()
     except FileNotFoundError:
         raise
+
+
+def encrypt_evidence(data: bytes) -> bytes:
+    """Encrypt evidence before storing it in the managed database."""
+    if FERNET is None:
+        raise RuntimeError("EVIDENCE_ENCRYPTION_KEY is required for database evidence storage")
+    return ENCRYPTION_MARKER + FERNET.encrypt(data)
+
+
+def decrypt_evidence(data: bytes) -> bytes:
+    """Decrypt evidence read from the managed database."""
+    return _decode(data)
