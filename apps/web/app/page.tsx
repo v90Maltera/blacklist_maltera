@@ -104,10 +104,10 @@ export default function Home() {
     if(!meRes.ok){
       let detail='';
       try{const payload=await meRes.json();detail=typeof payload.detail==='string'?payload.detail:''}catch{}
-      if(meRes.status===503&&detail.toLowerCase().includes('not configured'))throw new Error('На API не настроен Telegram BOT_TOKEN. Нужно проверить переменную в Render → blacklist-network-api.');
-      if(meRes.status===401&&detail.toLowerCase().includes('expired'))throw new Error('Данные Telegram устарели. Закройте Mini App полностью и откройте его заново через бота.');
-      if(meRes.status===401&&detail.toLowerCase().includes('signature mismatch'))throw new Error('Telegram отклонил подпись входа. BOT_TOKEN в API не совпадает с ботом либо настроен неверно.');
-      if(meRes.status===401)throw new Error('Telegram не авторизовал вход (401). Откройте Mini App заново через кнопку бота; если ошибка останется, нужно сверить BOT_TOKEN API и бота.');
+      if(meRes.status===503&&detail.toLowerCase().includes('not configured'))throw new Error('Печать Telegram не найдена на сервере. Хранителю системы нужно проверить конфигурацию авторизации.');
+      if(meRes.status===401&&detail.toLowerCase().includes('expired'))throw new Error('Срок действия знака Telegram истёк. Закройте приложение и войдите в Склеп заново через бота.');
+      if(meRes.status===401&&detail.toLowerCase().includes('signature mismatch'))throw new Error('Telegram не признал печать входа. Хранителю системы нужно сверить настройки авторизации бота и сервера.');
+      if(meRes.status===401)throw new Error('Telegram не пропустил вас за врата (401). Откройте приложение заново через кнопку бота; если ошибка повторится, хранителю системы нужно проверить настройки авторизации.');
       throw new Error(`Ошибка авторизации API (${meRes.status}).`);
     }
     if(!statsRes.ok)throw new Error(`API доступен, но статистика не загрузилась (${statsRes.status}).`);
@@ -166,11 +166,11 @@ export default function Home() {
       const rows:Incident[]=await r.json();
       setIncidents(current=>{const known=new Set(current.map(item=>item.reference));return [...current,...rows.filter(item=>!known.has(item.reference))]});
       setIncidentsHasMore(rows.length===100);
-    }catch(e){setError(e instanceof Error?e.message:'Шёпот из архивов не удалось прочесть очереди')}
+    }catch(e){setError(e instanceof Error?e.message:'Хранители не смогли открыть эту часть архива. Попробуйте ещё раз.')}
     finally{setLoadingMoreIncidents(false)}
   }
 
-  const statusLabel=(value:string)=>({pending:'Ожидает обряда проверки',under_review:'Возвращено на доработку',disputed:'Оспаривается · повторная проверка',approved:'Подтверждено хранителями',rejected:'Не подтверждено',revoked:'Отозвано отправителемо из архива'}[value]||value);
+  const statusLabel=(value:string)=>({pending:'Ожидает обряда проверки',under_review:'Возвращено на доработку',disputed:'Оспаривается · повторная проверка',approved:'Подтверждено хранителями',rejected:'Не подтверждено',revoked:'Отозвано хранителями из архива'}[value]||value);
   const categoryLabel=(value:string)=>categories.find(x=>x.code===value)?.label||value;
   const statusPriority=(value:string)=>({disputed:0,pending:1,under_review:2,approved:3,rejected:4,revoked:5}[value]??6);
   const selectedCategory=categories.find(item=>item.code===category);
@@ -243,7 +243,7 @@ export default function Home() {
   }
 
   async function request(url:string,options:RequestInit={}){
-    if(!API_CONFIGURED)throw new Error('API сервиса ещё не подключён. Операции станут доступны после настройки серверной части.');
+    if(!API_CONFIGURED)throw new Error('Центральные врата пока не отвечают. Архивные операции станут доступны после восстановления связи с сервером.');
     const r=await fetch(API+url,{...options,headers:{...headers(options.headers as Record<string,string>||{}),...(options.body instanceof FormData?{}:{'Content-Type':'application/json'})}});
     const data=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(data.detail||'Запрос не выполнен');
