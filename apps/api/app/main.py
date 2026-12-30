@@ -912,8 +912,11 @@ async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor)
 async def appeal(reference:str,payload:Appeal,actor:Actor=Depends(current_actor),db:AsyncSession=Depends(db_session)):
     x=await db.scalar(select(Incident).where(Incident.public_ref==reference).with_for_update())
     if not x: raise HTTPException(404,"Incident not found")
-    if actor.telegram_id != x.telegram_user_id and actor.role not in {"network_admin","network_moderator","senior_moderator","super_admin"}:
-        raise HTTPException(403,"Only the reported account or network moderators can appeal this record")
+    # An appeal is a personal remedy: only the Telegram account named in
+    # the incident may challenge it. Moderators resolve appeals; they do not
+    # submit them on behalf of reported users.
+    if actor.telegram_id != x.telegram_user_id:
+        raise HTTPException(403,"Only the reported account holder can appeal this record")
     if x.status != IncidentStatus.approved:
         raise HTTPException(409,"Only confirmed incidents can be appealed")
     if actor.telegram_id == x.telegram_user_id:
