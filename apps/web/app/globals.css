@@ -121,3 +121,95 @@ button:hover:not(:disabled){filter:brightness(1.14);transform:translateY(-1px)}
 .match span,.connected{color:#d7b7c8}
 footer{color:#8f8592}
 @media(max-width:700px){.hero:before{right:-3%;opacity:.7}.hero:after{right:2%;top:64px;font-size:115px;opacity:.7}.hero{min-height:230px}}
+
+
+/* MALTERA — vivid jewel-toned crypt */
+:root{
+  --bg:#090812;
+  --panel:#1b1426;
+  --line:#49345e;
+  --text:#fbf4ff;
+  --muted:#c0b0cf;
+  --violet:#a855f7;
+  --pink:#f05a9d;
+  --obsidian:#090812;
+  --crypt:#1b1426;
+  --plum:#351b49;
+  --silver:#ded0ed;
+}
+body{
+  background:
+    radial-gradient(ellipse at 12% 0%,#7c3aed35,transparent 38%),
+    radial-gradient(ellipse at 92% 12%,#db277735,transparent 34%),
+    radial-gradient(ellipse at 55% 100%,#4c1d9530,transparent 42%),
+    linear-gradient(145deg,#0b0915,#100b1b 52%,#0a0812);
+  color:#fbf4ff;
+}
+body:before{opacity:.32;background-image:radial-gradient(2px 2px at 18% 22%,#f5d0fe 45%,transparent 55%),radial-gradient(1px 1px at 78% 64%,#f9a8d4 45%,transparent 55%),radial-gradient(1px 1px at 43% 81%,#c4b5fd 45%,transparent 55%)}
+.hero{
+  border-color:#8650a6;
+  background:linear-gradient(112deg,#28133b 0%,#25132f 48%,#3a1736 100%);
+  box-shadow:inset 0 1px #ffffff20,0 18px 55px #0008,0 0 35px #a855f71c;
+}
+.hero:before{border-color:#e9b9ff38;box-shadow:inset 0 0 42px #d946ef19,0 0 42px #0005}
+.hero:after{color:#f5d0fe18}
+.hero h1{color:#fff7ff;text-shadow:0 2px 24px #0009}
+.hero p{color:#e0cce9}
+.eyebrow{color:#f0abfc}
+.stats article,.panel{
+  background:linear-gradient(145deg,#241832,#171222 76%);
+  border-color:#51396a;
+  box-shadow:inset 0 1px #ffffff12,0 12px 34px #0005;
+}
+.panel h2 svg,.stats svg{color:#e879f9}
+.stats b{color:#fff5ff}
+.stats small,.panel p,.empty,footer{color:#c4b4d2}
+button{
+  background:linear-gradient(110deg,#7e22ce,#c02678);
+  border:1px solid #d879d9;
+  color:#fff;
+  box-shadow:inset 0 1px #ffffff35,0 5px 18px #8b2ac044;
+  transition:filter .16s ease,transform .16s ease,box-shadow .16s ease;
+}
+button:hover:not(:disabled){filter:brightness(1.2);transform:translateY(-1px);box-shadow:0 7px 24px #c0267850}
+.secondary,.admin-entry,.admin-back{
+  background:linear-gradient(110deg,#2b1b3d,#34203b);
+  border:1px solid #76528e;
+  color:#f4e8ff;
+}
+.lookup input,.result,.form-grid,.moderation-filters input,.moderation-filters select,
+.form-grid input,.form-grid select,.form-grid textarea,.review-label textarea,
+.role-form input,.role-form select,.privacy-request-label textarea{
+  background:#100c19;
+  border-color:#59416e;
+  color:#fff4ff;
+}
+.lookup input:focus,.form-grid input:focus,.form-grid select:focus,.form-grid textarea:focus,
+.review-label textarea:focus,.moderation-filters input:focus,.moderation-filters select:focus{
+  border-color:#d16bfa;
+  box-shadow:0 0 0 3px #a855f729;
+}
+.count{background:#3b2050;color:#f5d0fe;border:1px solid #9255b5}
+.status{background:#352442;color:#f0d9ff;border:1px solid #624477}
+.status-approved{background:#3b2450;color:#f0b6ff;border-color:#8d52b3}
+.status-rejected,.status-revoked{background:#4b1f38;color:#ffc0d9;border-color:#a43b69}
+.status-disputed{background:#49301d;color:#ffdda0;border-color:#a66a32}
+.status-pending,.status-under_review{background:#30204b;color:#d8c2ff;border-color:#694c9e}
+.notice{background:#251832f5;border-color:#8d52b3;color:#f3ddff}
+.error{background:#351729f5;border-color:#b94a78;color:#ffd1e3}
+.match span,.connected{color:#f5a6d4}
+.community-icon{background:#422052;color:#f0abfc}
+.queue-item{background:#130e1d;border-color:#49345e}
+.queue-item.active{background:#2c1940;border-color:#b65ce6}
+.detail,.detail-placeholder{background:#130e1d;border-color:#49345e}
+.description,.review-history-item{background:#21152e;border-color:#49345e}
+.evidence-file{background:#21152e;border-color:#604477}
+.evidence-file span{color:#f0abfc}
+.approve{background:linear-gradient(110deg,#7e22ce,#a21caf);border-color:#d879d9}
+.reject{background:linear-gradient(110deg,#7f1d45,#be315f);border-color:#d85a86}
+.danger-outline{border-color:#c04d80;color:#ffb5d1;background:#2d1426}
+.brand-icon{background:linear-gradient(145deg,#7e22ce,#3b174d 72%);border-color:#bd72dc;box-shadow:0 0 30px #a855f755,inset 0 0 16px #fff2}
+.brand i{color:#f0abfc}
+.brand small{color:#c9b5d8}
+footer{color:#aa96bb}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:hover:not(:disabled){transform:none}}
