@@ -750,13 +750,23 @@ async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=
     q=q.limit(limit).offset(offset)
     rows=(await db.scalars(q)).all()
     assignment_map={}
+    appeal_reason_map={}
     if rows:
+        incident_ids=[x.id for x in rows]
         active_assignments=(await db.scalars(select(IncidentAssignment).where(
-            IncidentAssignment.incident_id.in_([x.id for x in rows]),IncidentAssignment.is_active.is_(True)))).all()
+            IncidentAssignment.incident_id.in_(incident_ids),IncidentAssignment.is_active.is_(True)))).all()
         assignment_map={str(item.incident_id):item.assigned_to_telegram_id for item in active_assignments}
+        appeal_events=(await db.scalars(select(AuditEvent).where(
+            AuditEvent.action=="incident.appealed",
+            AuditEvent.object_type=="incident",
+            AuditEvent.object_id.in_([str(item) for item in incident_ids])
+        ).order_by(AuditEvent.created_at.desc()))).all()
+        for event in appeal_events:
+            appeal_reason_map.setdefault(event.object_id,(event.details or {}).get("appeal_reason"))
     return [{"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category,
         "status":x.status.value,"description":x.description,"created_at":x.created_at,
-        "assigned_to_telegram_id":assignment_map.get(str(x.id))} for x in rows]
+        "assigned_to_telegram_id":assignment_map.get(str(x.id)),
+        "appeal_reason":appeal_reason_map.get(str(x.id)) if x.status==IncidentStatus.disputed else None} for x in rows]
 
 @app.get("/api/v1/lookup")
 async def lookup_identifier(identifier: str = Query(..., min_length=4, max_length=64), actor:Actor=Depends(current_actor), db:AsyncSession=Depends(db_session)):
