@@ -14,6 +14,14 @@ def may_submit_appeal(reported_telegram_id: int, actor_telegram_id: int) -> bool
     return reported_telegram_id == actor_telegram_id
 
 
+def redact_appeal_reason(details: dict) -> dict:
+    """Preserve the audit event while removing appeal text after a successful appeal."""
+    redacted = dict(details or {})
+    if "appeal_reason" in redacted:
+        redacted["appeal_reason"] = "[REDACTED: successful appeal]"
+    return redacted
+
+
 def may_update_community_settings(
     actor_role: str, is_owner: bool, is_admin: bool, changed_fields: set[str]
 ) -> bool:
