@@ -59,11 +59,14 @@ async def main() -> None:
 
     async def sync_chat_admins(chat_id: int):
         admins = await bot.get_chat_administrators(chat_id)
-        for admin in admins:
-            if not admin.user.is_bot:
-                await api("POST", "/internal/community-admins", params={"chat_id": chat_id,
-                    "user_id": admin.user.id, "is_admin": admin.status == "administrator",
-                    "is_owner": admin.status == "creator"})
+        members = [
+            {"user_id": admin.user.id,
+             "is_admin": admin.status == "administrator",
+             "is_owner": admin.status == "creator"}
+            for admin in admins if not admin.user.is_bot
+        ]
+        await api("POST", "/internal/community-admins/sync",
+            json={"chat_id": chat_id, "members": members})
 
     try:
         registered = await api("GET", "/internal/communities/registered")
