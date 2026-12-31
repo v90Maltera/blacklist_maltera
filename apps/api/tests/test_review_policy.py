@@ -72,3 +72,23 @@ def test_only_superadmin_can_approve_or_change_network_participation():
     assert not may_update_network_community_settings("network_moderator", True, {"alerts_enabled"})
     assert not may_update_network_community_settings("user", True, {"alerts_enabled"})
     assert not may_update_network_community_settings("super_admin", True, set())
+
+
+def test_successful_appeal_redacts_reason_without_erasing_audit_details():
+    from app.review_policy import redact_appeal_reason
+
+    original = {"appeal_reason": "This report is false", "evidence_count": 2}
+    redacted = redact_appeal_reason(original)
+
+    assert redacted == {
+        "appeal_reason": "[REDACTED: successful appeal]",
+        "evidence_count": 2,
+    }
+    assert original["appeal_reason"] == "This report is false"
+
+
+def test_redaction_helper_preserves_audit_events_without_appeal_text():
+    from app.review_policy import redact_appeal_reason
+
+    assert redact_appeal_reason({"decision": "overturned"}) == {"decision": "overturned"}
+    assert redact_appeal_reason(None) == {}
