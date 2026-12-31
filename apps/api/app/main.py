@@ -450,21 +450,20 @@ async def retry_community_delivery(community_id:uuid.UUID,delivery_id:uuid.UUID,
     if not community:raise HTTPException(404,"Community not found")
     if community.owner_telegram_id!=actor.telegram_id and actor.role!="super_admin":
         raise HTTPException(403,"Only this community owner can retry deliveries")
-    if not community.network_enabled or not community.alerts_enabled:
-        raise HTTPException(409,"Community network participation and alerts must be enabled before retry")
     row=await db.scalar(select(AlertDelivery).where(AlertDelivery.id==delivery_id,
         AlertDelivery.community_id==community.id).with_for_update())
     if not row:raise HTTPException(404,"Delivery record not found")
     if row.state!="failed":raise HTTPException(409,"Only failed deliveries can be retried")
     incident=await db.scalar(select(Incident).where(Incident.id==row.incident_id).with_for_update())
     if not incident:raise HTTPException(404,"Incident not found")
-    event=row.event_type
-    expected_status=IncidentStatus.disputed if event.startswith("disputed") else (
-        IncidentStatus.revoked if event.startswith("revoked") else IncidentStatus.approved)
-    if incident.status!=expected_status:
-        raise HTTPException(409,"Incident status changed; this notification is no longer safe to retry")
+    from .delivery_policy import should_cancel_delivery
+    if should_cancel_delivery(row.event_type,community,incident):
+        raise HTTPException(409,"Incident status or community preferences no longer allow this notification to be retried")
     await enforce_rate_limit(db,actor.telegram_id,"community_delivery_retry",10,3600)
-    row.state="queued";row.locked_at=None;row.last_error=None
+    # A manual retry starts a fresh retry budget. Correction notices remain
+    # deliverable even when local network alerts have since been disabled.
+    row.state="queued";row.attempts=0;row.locked_at=None;row.last_error=None
+    row.telegram_message_id=None;row.delivered_at=None
     await audit(db,actor.telegram_id,"community.delivery_retried","alert_delivery",row.id,
         {"community_id":str(community.id),"incident_reference":incident.public_ref})
     await db.commit()
