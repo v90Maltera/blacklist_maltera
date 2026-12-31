@@ -92,3 +92,35 @@ def test_redaction_helper_preserves_audit_events_without_appeal_text():
 
     assert redact_appeal_reason({"decision": "overturned"}) == {"decision": "overturned"}
     assert redact_appeal_reason(None) == {}
+
+
+def test_admin_snapshot_replaces_membership_and_separates_owner():
+    from app.community_sync import normalize_admin_snapshot
+
+    owner, admins = normalize_admin_snapshot([
+        {"user_id": 10, "is_owner": True, "is_admin": False},
+        {"user_id": 20, "is_owner": False, "is_admin": True},
+        {"user_id": 30, "is_owner": False, "is_admin": False},
+    ])
+    assert owner == 10
+    assert admins == {20}
+
+
+def test_admin_snapshot_can_represent_no_admins_or_owner():
+    from app.community_sync import normalize_admin_snapshot
+
+    assert normalize_admin_snapshot([]) == (None, set())
+
+
+def test_admin_snapshot_rejects_duplicate_or_invalid_members():
+    import pytest
+    from app.community_sync import normalize_admin_snapshot
+
+    with pytest.raises(ValueError):
+        normalize_admin_snapshot([{"user_id": 1}, {"user_id": 1}])
+    with pytest.raises(ValueError):
+        normalize_admin_snapshot([{"user_id": True}])
+    with pytest.raises(ValueError):
+        normalize_admin_snapshot([{"user_id": 1, "is_admin": True, "is_owner": True}])
+    with pytest.raises(ValueError):
+        normalize_admin_snapshot([{"user_id": 1, "is_owner": True}, {"user_id": 2, "is_owner": True}])
