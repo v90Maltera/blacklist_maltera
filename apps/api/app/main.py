@@ -26,7 +26,7 @@ from .alias_policy import is_username_alias_fresh
 from .auth import Actor, current_actor, require_network_moderator, require_network_admin, require_superadmin
 from .db import SessionLocal, engine, settings
 from .storage import encrypt_evidence, decrypt_evidence
-from .review_policy import may_review_incident, may_review_privacy_request, may_submit_appeal, may_update_community_settings, may_access_assigned_incident, may_update_network_community_settings
+from .review_policy import may_review_incident, may_review_privacy_request, may_submit_appeal, may_update_community_settings, may_access_assigned_incident, may_update_network_community_settings, redact_appeal_reason
 from .scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from .models import (
     Base, Community, CommunityAdmin, CommunityAccountObservation, AccountAlias, CategoryDefinition, Incident,
@@ -1025,6 +1025,11 @@ async def resolve_dispute(reference:str,decision:str=Query(...,pattern="^(upheld
             ReviewDecision.incident_id==x.id,ReviewDecision.reason.like("Appeal:%")))).all()
         for appeal_row in appeal_rows:
             appeal_row.reason="Appeal accepted; original appeal text redacted."
+        appeal_audit_rows=(await db.scalars(select(AuditEvent).where(
+            AuditEvent.action=="incident.appealed",AuditEvent.object_type=="incident",
+            AuditEvent.object_id==str(x.id)))).all()
+        for appeal_event in appeal_audit_rows:
+            appeal_event.details=redact_appeal_reason(appeal_event.details or {})
     x.status=new
     db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,
         previous_status=old,new_status=new,reason="Dispute resolution: "+reason))
