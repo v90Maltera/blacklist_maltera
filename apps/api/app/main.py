@@ -948,9 +948,9 @@ async def appeal(reference:str,payload:Appeal,actor:Actor=Depends(current_actor)
         if proof_count < 1:
             raise HTTPException(409,"Attach evidence before submitting an appeal")
     await enforce_rate_limit(db,actor.telegram_id,"incident_appeal",2,86400)
-    old=x.status; x.status=IncidentStatus.disputed
-    db.add(ReviewDecision(incident_id=x.id,moderator_telegram_id=actor.telegram_id,previous_status=old,
-        new_status=IncidentStatus.disputed,reason="Appeal: "+payload.reason))
+    # The appellant is not a moderator. Keep the state transition and appeal
+    # text in the incident/audit trail, not in the moderator decision ledger.
+    x.status=IncidentStatus.disputed
     recipients=(await db.scalars(select(AlertDelivery.community_id).where(AlertDelivery.incident_id==x.id,
         AlertDelivery.state=="delivered").distinct())).all()
     for cid in recipients: db.add(AlertDelivery(incident_id=x.id,community_id=cid,event_type=await delivery_event(db,x.id,cid,"disputed"),state="queued",telegram_user_id_snapshot=x.telegram_user_id))
