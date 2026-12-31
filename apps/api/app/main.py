@@ -23,6 +23,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .alias_policy import is_username_alias_fresh
+from .community_sync import normalize_admin_snapshot
 from .auth import Actor, current_actor, require_network_moderator, require_network_admin, require_superadmin
 from .db import SessionLocal, engine, settings
 from .storage import encrypt_evidence, decrypt_evidence
@@ -1240,6 +1241,38 @@ async def registered_communities(x_internal_secret:str|None=Header(default=None)
     check_internal(x_internal_secret)
     rows=(await db.scalars(select(Community).where(Community.is_active.is_(True)))).all()
     return [{"chat_id":row.telegram_chat_id} for row in rows]
+
+
+@app.post("/internal/community-admins/sync")
+async def sync_community_admin_snapshot(payload:dict,
+    x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
+    """Replace local owner/admin access from an authoritative Telegram snapshot."""
+    check_internal(x_internal_secret)
+    chat_id=payload.get("chat_id")
+    if isinstance(chat_id,bool) or not isinstance(chat_id,int):
+        raise HTTPException(422,"chat_id must be an integer")
+    try:
+        owner_id,admin_ids=normalize_admin_snapshot(payload.get("members"))
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from None
+    community=await db.scalar(select(Community).where(
+        Community.telegram_chat_id==chat_id).with_for_update())
+    if not community:
+        raise HTTPException(404,"Community not registered")
+    community.owner_telegram_id=owner_id
+    existing=(await db.scalars(select(CommunityAdmin).where(
+        CommunityAdmin.community_id==community.id).with_for_update())).all()
+    by_user={row.telegram_user_id:row for row in existing}
+    for row in existing:
+        row.is_active=row.telegram_user_id in admin_ids
+    for user_id in admin_ids:
+        if user_id not in by_user:
+            db.add(CommunityAdmin(community_id=community.id,
+                telegram_user_id=user_id,is_active=True))
+    await audit(db,None,"community.admin_snapshot_synced","community",community.id,
+        {"active_admin_count":len(admin_ids),"owner_present":owner_id is not None})
+    await db.commit()
+    return {"synced":True,"active_admin_count":len(admin_ids),"owner_present":owner_id is not None}
 
 
 @app.post("/internal/community-admins")
