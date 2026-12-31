@@ -16,6 +16,7 @@ function cryptError(message:string):string {
     "Too many requests. Please try again later.":"Печать защиты остановила слишком частые обращения. Подождите немного и попробуйте снова.",
     "Invalid Telegram ID":"Этот знак Telegram не похож на действительный ID. Проверьте цифры.",
     "Invalid Telegram username":"Имя тени указано неверно. Проверьте @username.",
+    "Username has no recent network observation. Submit the numeric Telegram ID or wait until the bot observes this account again in a connected chat.":"Этот username давно не встречался боту в подключённых сообществах. Укажи числовой Telegram ID или дождись нового наблюдения.",
     "Incident not found":"Такое дело не найдено в архиве.",
     "Community not found":"Этот зал сообщества не найден.",
     "Community not registered":"Сообщество ещё не внесено в книгу Склепа.",
@@ -276,9 +277,11 @@ export default function Home() {
 
   async function request(url:string,options:RequestInit={}){
     if(!API_CONFIGURED)throw new Error('Центральные врата пока не отвечают. Архивные операции станут доступны после восстановления связи с сервером.');
-    const r=await fetch(API+url,{...options,headers:{...headers(options.headers as Record<string,string>||{}),...(options.body instanceof FormData?{}:{'Content-Type':'application/json'})}});
+    let r:Response;
+    try{r=await fetch(API+url,{...options,headers:{...headers(options.headers as Record<string,string>||{}),...(options.body instanceof FormData?{}:{'Content-Type':'application/json'})}})}
+    catch{throw new Error('Не удалось связаться с центральным API. Проверь интернет и попробуй ещё раз; если ошибка повторяется, хранителям нужно проверить связь и CORS.')}
     const data=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(data.detail||'Запрос не выполнен');
+    if(!r.ok)throw new Error(typeof data.detail==='string'?data.detail:'Архив ответил ошибкой HTTP '+r.status+'.')
     return data;
   }
   async function approveCommunity(c:any,decision:'approve'|'reject'){
@@ -392,7 +395,15 @@ export default function Home() {
         else setNotice('✓ Заявка '+created.reference+' отправлена. Доказательств загружено: '+evidence.length+'. Статус: ожидает обряда проверки.');
       }
       try{await loadData()}catch{setError(current=>[current,'Заявка '+created.reference+' отправлена, но архив пока не обновил список. Обнови страницу немного позже.'].filter(Boolean).join(' '))}
-    }catch(err){setNotice('');setError('Заявка НЕ отправлена. '+(err instanceof Error?err.message:'Не удалось отправить заявку. Попробуй ещё раз.'))}
+    }catch(err){
+      const message=err instanceof Error?err.message:'Не удалось отправить заявку. Попробуй ещё раз.';
+      const duplicate=message.match(/An identical report already exists:\\s*(BN-[A-Z0-9]+)/i);
+      if(duplicate){
+        setError('');setNotice('Такая заявка уже находится в архиве: '+duplicate[1]+'. Повторная копия не создана. Проверь её статус в разделе «Мои заявки».');
+        setShowSubmit(false);
+        try{await loadData()}catch{}
+      }else{setNotice('');setError('Заявка НЕ отправлена. '+message)}
+    }
     finally{setBusy(false)}
   }
   async function uploadEvidence(reference:string,file:File){
@@ -627,7 +638,7 @@ export default function Home() {
   }
 
   return <main className="shell">
-    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>СКЛЕП МАЛЬТЕРЫ · ЗАГРОБНЫЙ МИР</small></div></div>{communities.some(c=>c.is_owner)&&<a className="admin-entry" href="/owner"><Building2 size={14}/> Кабинет владельца</a>}{MOD_ROLES.includes(role)&&<a className="admin-entry" href="/admin"><ShieldCheck size={14}/> Админ-панель</a>}<span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></header>
+    <header className="top"><div className="brand"><span className="brand-icon"><ShieldCheck/></span><div><b>MALTERA <i>BLACKLIST</i></b><small>СКЛЕП МАЛЬТЕРЫ · ЗАГРОБНЫЙ МИР</small></div></div><div className="top-actions">{communities.some(c=>c.is_owner)&&<a className="admin-entry" href="/owner"><Building2 size={14}/> Кабинет сообщества</a>}<a className="admin-entry admin-entry-network" href="/admin" aria-label="Открыть отдельную панель управления сетью"><ShieldCheck size={14}/> Админка</a><span className="live"><i/> {stats?'NETWORK LIVE':'CONNECTING'}</span></div></header>
     <section className="hero"><div className="crypt-ornaments" aria-hidden="true"><span className="crypt-skull crypt-skull-one">☠</span><span className="crypt-skull crypt-skull-two">☠</span><span className="crypt-skull crypt-skull-three">☠</span><span className="crypt-orbit">✦</span><span className="crypt-ghost crypt-ghost-one">♧</span><span className="crypt-ghost crypt-ghost-two">♧</span><span className="crypt-rune crypt-rune-one">ᛟ</span><span className="crypt-rune crypt-rune-two">ᛉ</span></div><div className="eyebrow">✧ СКЛЕП МАЛЬТЕРЫ · ЗАЛ ПАМЯТИ ✧</div><h1>Добро пожаловать в Склеп Мальтеры.</h1><p>За порогом живого мира хранятся свидетельства обмана. Здесь покоятся только подтверждённые истории, а каждая тень проходит проверку хранителей.</p><div className="hero-foot"><span><LockKeyhole size={14}/> Печать центральной модерации</span><span>РОЛЬ: {roleLabel(role)}</span></div></section>
     {error&&<div className="error" role="alert" aria-live="assertive">{error}</div>}{notice&&<div className="notice" role="status" aria-live="polite">{notice}</div>}
     <section className="stats stats-compact">
