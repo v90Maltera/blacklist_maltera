@@ -364,3 +364,34 @@ footer{color:#ae91ac}
   button{transition:none}
   button:hover:not(:disabled){transform:none}
 }
+
+
+/* MALTERA — animated haunted VIP crypt */
+.hero{position:relative;isolation:isolate;overflow:hidden;animation:crypt-enter .85s cubic-bezier(.2,.7,.2,1) both}
+.hero:before{animation:crypt-seal-pulse 7s ease-in-out infinite}
+.hero:after{content:"☠";font-family:Georgia,serif;font-size:clamp(150px,22vw,260px);right:5%;top:50%;transform:translateY(-50%);opacity:.13;color:#ff83c6;text-shadow:0 0 22px #ff2f9b,0 0 58px #a855f7;animation:crypt-skull-breathe 5.5s ease-in-out infinite}
+.crypt-ornaments{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.crypt-skull{position:absolute;display:block;font-family:Georgia,serif;line-height:1;color:#ffd6ef;text-shadow:0 0 8px #ff2f9b,0 0 22px #ff2f9b,0 0 38px #a855f7;opacity:0;filter:drop-shadow(0 0 10px #ff2f9b);animation:crypt-skull-float 10s ease-in-out infinite}
+.crypt-skull-one{font-size:34px;left:7%;bottom:13%;animation-delay:-1s}
+.crypt-skull-two{font-size:22px;right:23%;top:16%;animation-delay:-5s}
+.crypt-skull-three{font-size:27px;right:7%;bottom:16%;animation-delay:-8s}
+.crypt-orbit{position:absolute;left:47%;top:12%;font-size:18px;color:#ffe0a8;text-shadow:0 0 15px #ff2f9b;animation:crypt-orbit 8s linear infinite}
+.hero>*:not(.crypt-ornaments){position:relative;z-index:1}
+.brand-icon{animation:crypt-brand-glow 4s ease-in-out infinite}
+.stats article,.panel{animation:crypt-panel-rise .7s ease both}
+.stats article:nth-child(2){animation-delay:.08s}
+.panel:nth-of-type(2){animation-delay:.12s}
+.panel:nth-of-type(3){animation-delay:.18s}
+.panel:nth-of-type(4){animation-delay:.24s}
+.panel:nth-of-type(5){animation-delay:.3s}
+button:not(:disabled){transition:transform .2s ease,filter .2s ease,box-shadow .2s ease}
+button:not(:disabled):active{transform:translateY(1px) scale(.985)}
+@keyframes crypt-enter{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes crypt-panel-rise{from{opacity:.4;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes crypt-seal-pulse{0%,100%{box-shadow:inset 0 0 35px #ff2f9b18,0 0 30px #a21caf1c}50%{box-shadow:inset 0 0 60px #ff2f9b35,0 0 48px #a21caf3d}}
+@keyframes crypt-skull-breathe{0%,100%{opacity:.07;filter:drop-shadow(0 0 12px #ff2f9b)}50%{opacity:.19;filter:drop-shadow(0 0 26px #ff2f9b)}}
+@keyframes crypt-skull-float{0%{opacity:0;transform:translate3d(0,18px,0) rotate(-12deg) scale(.75)}18%{opacity:.72}50%{opacity:.48;transform:translate3d(12px,-24px,0) rotate(9deg) scale(1.08)}82%{opacity:.7}100%{opacity:0;transform:translate3d(-8px,-55px,0) rotate(-8deg) scale(.82)}}
+@keyframes crypt-orbit{from{transform:rotate(0deg) translateX(15px) rotate(0deg)}to{transform:rotate(360deg) translateX(15px) rotate(-360deg)}}
+@keyframes crypt-brand-glow{0%,100%{filter:drop-shadow(0 0 3px #ff2f9b55)}50%{filter:drop-shadow(0 0 12px #ff2f9b99)}}
+@media(max-width:700px){.crypt-skull-one{left:4%;font-size:25px}.crypt-skull-two{right:8%;top:10%;font-size:18px}.crypt-skull-three{right:4%;font-size:20px}.hero:after{right:1%;font-size:150px;opacity:.1}.crypt-orbit{left:58%}}
+@media(prefers-reduced-motion:reduce){.hero,.hero:before,.hero:after,.crypt-skull,.crypt-orbit,.brand-icon,.stats article,.panel{animation:none!important}button:not(:disabled){transition:none}}
