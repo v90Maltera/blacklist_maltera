@@ -957,7 +957,7 @@ async def appeal(reference:str,payload:Appeal,actor:Actor=Depends(current_actor)
     active_assignments=(await db.scalars(select(IncidentAssignment).where(
         IncidentAssignment.incident_id==x.id,IncidentAssignment.is_active.is_(True)).with_for_update())).all()
     for assignment in active_assignments:assignment.is_active=False
-    await audit(db,actor.telegram_id,"incident.appealed","incident",x.id)
+    await audit(db,actor.telegram_id,"incident.appealed","incident",x.id,{"appeal_reason":payload.reason.strip()})
     await db.commit()
     return {"reference":reference,"status":"disputed","corrections_queued":len(recipients)}
 
