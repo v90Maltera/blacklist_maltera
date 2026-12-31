@@ -561,6 +561,8 @@ async def update_network_community(community_id:uuid.UUID,payload:CommunitySetti
     community=await db.scalar(select(Community).where(Community.id==community_id,Community.is_active.is_(True)).with_for_update())
     if not community:raise HTTPException(404,"Community not found")
     changes=payload.model_dump(exclude_unset=True)
+    if not changes or any(value is None for value in changes.values()):
+        raise HTTPException(422,"At least one non-null community setting is required")
     if not may_update_network_community_settings(actor.role,community.network_enabled,set(changes)):
         raise HTTPException(403,"Only a super administrator can approve or change network participation for a community")
     if "alert_categories" in changes:
@@ -570,8 +572,6 @@ async def update_network_community(community_id:uuid.UUID,payload:CommunitySetti
         active_codes=set((await db.scalars(select(CategoryDefinition.code).where(CategoryDefinition.is_active.is_(True)))).all())
         if not set(codes).issubset(active_codes):
             raise HTTPException(422,"One or more alert categories are unavailable")
-    if not changes or any(value is None for value in changes.values()):
-        raise HTTPException(422,"At least one non-null community setting is required")
     before={key:getattr(community,key) for key in changes}
     for key,value in changes.items():setattr(community,key,value)
     await audit(db,actor.telegram_id,"network.community_settings_updated","community",community.id,
