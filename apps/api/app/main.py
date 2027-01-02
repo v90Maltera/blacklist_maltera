@@ -1360,8 +1360,14 @@ async def next_alert(x_internal_secret:str|None=Header(default=None),db:AsyncSes
 async def alert_result(delivery_id:uuid.UUID,success:bool,message_id:int|None=None,error:str|None=None,
     x_internal_secret:str|None=Header(default=None),db:AsyncSession=Depends(db_session)):
     check_internal(x_internal_secret)
-    x=await db.get(AlertDelivery,delivery_id)
+    x=await db.scalar(select(AlertDelivery).where(AlertDelivery.id==delivery_id).with_for_update())
     if not x: raise HTTPException(404,"Delivery not found")
+    # Accept one acknowledgement for an active lease. A correction may cancel
+    # a delivery while Telegram is already sending it; keep accepting a
+    # successful acknowledgement in that state so the follow-up correction
+    # can be queued below. Ignore late duplicate acknowledgements otherwise.
+    if x.state not in {"processing","cancelled"} or (x.state=="cancelled" and not success):
+        return {"state":x.state,"attempts":x.attempts,"ignored":True}
     x.attempts+=1; x.locked_at=None
     x.state="delivered" if success else ("failed" if x.attempts>=5 else "queued")
     if success:
