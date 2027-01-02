@@ -91,7 +91,19 @@ async def main() -> None:
         keyboard = None
         if webapp_url.startswith("https://"):
             keyboard = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🕯 Переступить порог Склепа", web_app=WebAppInfo(url=webapp_url))]])
-        await message.answer("☠️ MALTERA BLACKLIST · СКЛЕП МАЛЬТЕРЫ\n\nДобро пожаловать за грань привычного мира.\nЗдесь хранится летопись подтверждённых свидетельств об обмане, а хранители следят, чтобы ни одна тень не была осуждена без проверки.\n\nВсе записи относятся к Telegram-аккаунтам, а не к установленным личностям. Отсутствие следа в архиве не гарантирует безопасность.", reply_markup=keyboard)
+        await message.answer(
+            "☠️ MALTERA BLACKLIST · СКЛЕП МАЛЬТЕРЫ\n\n"
+            "Добро пожаловать в Склеп.\n"
+            "Здесь собраны подтверждённые записи о случаях мошенничества в Telegram, "
+            "а каждое свидетельство проходит проверку хранителями. Непроверенные обвинения "
+            "не попадают в открытую летопись.\n\n"
+            "Открой приложение, чтобы проверить аккаунт, изучить подтверждённые записи, "
+            "подать свидетельство или оспорить существующую запись.\n\n"
+            "Помни: запись относится к Telegram-аккаунту, а не к установленной личности. "
+            "Отсутствие совпадения не гарантирует безопасность.",
+            reply_markup=keyboard,
+            disable_web_page_preview=True,
+        )
 
     @dp.message(F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP}))
     async def track_message(message: Message):
