@@ -1625,13 +1625,14 @@ async def retention_purge(x_internal_secret: str | None = Header(default=None),
         removed.append(evidence.id)
         await db.delete(evidence)
     await db.commit()
-    if removed or failed_files or observations_removed or rate_limit_events_removed:
-        await audit(db, None, "privacy.retention_purge", "retention_batch", "retention",
-            {"evidence_metadata_removed": len(removed), "files_deleted": deleted_files,
-             "files_missing": missing_files, "files_failed": failed_files,
-             "observations_removed": observations_removed,
-             "rate_limit_events_removed": rate_limit_events_removed})
-        await db.commit()
+    # Record every completed run, including no-op runs, so the operations
+    # dashboard can distinguish a healthy empty run from a scheduler that never ran.
+    await audit(db, None, "privacy.retention_purge", "retention_batch", "retention",
+        {"evidence_metadata_removed": len(removed), "files_deleted": deleted_files,
+         "files_missing": missing_files, "files_failed": failed_files,
+         "observations_removed": observations_removed,
+         "rate_limit_events_removed": rate_limit_events_removed})
+    await db.commit()
     return {"evidence_retention_days": days, "evidence_metadata_removed": len(removed),
         "files_deleted": deleted_files, "files_missing": missing_files,
         "files_failed": failed_files, "observation_retention_days": observation_days,
