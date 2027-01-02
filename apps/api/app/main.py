@@ -22,7 +22,6 @@ from sqlalchemy import select, func, or_, and_, text, delete
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .alias_policy import is_username_alias_fresh
 from .community_sync import normalize_admin_snapshot
 from .auth import Actor, current_actor, require_network_moderator, require_network_admin, require_superadmin
 from .db import SessionLocal, engine, settings
@@ -675,8 +674,8 @@ async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: A
     target_id = payload.telegram_id
     if payload.target_username:
         alias = await db.scalar(select(AccountAlias).where(AccountAlias.username == payload.target_username.lower()).order_by(AccountAlias.last_seen_at.desc()).limit(1))
-        if not alias or not is_username_alias_fresh(alias.last_seen_at):
-            raise HTTPException(409,"Username has no recent network observation. Submit the numeric Telegram ID or wait until the bot observes this account again in a connected chat.")
+        if not alias:
+            raise HTTPException(404,"Username has not yet been observed by a connected community. The report can be submitted by Telegram ID.")
         target_id = alias.telegram_user_id
     # Any authenticated user may submit an incident. Community administration
     # controls community membership and alert preferences, not report intake.
@@ -789,10 +788,9 @@ async def lookup_identifier(identifier: str = Query(..., min_length=4, max_lengt
     else:
         if not re.fullmatch(r"[a-z][a-z0-9_]{4,31}", value): raise HTTPException(422,"Invalid Telegram username")
         alias = await db.scalar(select(AccountAlias).where(AccountAlias.username==value).order_by(AccountAlias.last_seen_at.desc()).limit(1))
-        if not alias or not is_username_alias_fresh(alias.last_seen_at):
-            reason = "not_observed" if not alias else "stale_observation"
-            await audit(db,actor.telegram_id,"account.lookup_unresolved","telegram_username",value,{"reason":reason}); await db.commit()
-            return {"telegram_id":None,"username":value,"matches":[],"resolved":False,"notice":"Связь username с Telegram ID не подтверждалась наблюдением сети за последние 30 дней. Для точной проверки используйте Telegram ID."}
+        if not alias:
+            await audit(db,actor.telegram_id,"account.lookup_unresolved","telegram_username",value,{"reason":"not_observed"}); await db.commit()
+            return {"telegram_id":None,"username":value,"matches":[],"resolved":False,"notice":"Username пока не встречался в подключённых сообществах. Для точной проверки используйте Telegram ID или дождитесь наблюдения бота."}
         telegram_id = alias.telegram_user_id
         alias_seen = alias.last_seen_at
     rows=(await db.scalars(select(Incident).where(Incident.telegram_user_id==telegram_id,
