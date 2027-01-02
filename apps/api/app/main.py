@@ -90,8 +90,18 @@ def create_and_send_encrypted_backup() -> int:
             detail=result.stderr.decode("utf-8",errors="replace")[-1200:]
             raise RuntimeError("pg_dump failed: "+detail)
         dump_size=os.path.getsize(dump_path)
+        if dump_size <= 0:
+            raise RuntimeError("pg_dump produced an empty database archive")
         if dump_size>max_dump_bytes:
             raise RuntimeError(f"Encrypted backup skipped: database dump is {dump_size} bytes; configured limit is {max_dump_bytes}")
+        # Validate the custom-format archive before encrypting or sending it.
+        # A successful pg_dump exit alone is not enough to prove the file is readable.
+        validation=subprocess.run(
+            ["pg_restore","--list",dump_path],
+            stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=60,check=False)
+        if validation.returncode:
+            detail=validation.stderr.decode("utf-8",errors="replace")[-1200:]
+            raise RuntimeError("pg_restore rejected the generated backup: "+detail)
         with open(dump_path,"rb") as source:
             encrypted=encrypt_evidence(source.read())
     if len(encrypted)>49_000_000:
