@@ -1664,7 +1664,7 @@ async def network_operations(actor:Actor=Depends(current_actor),db:AsyncSession=
         AuditEvent.action.in_(["privacy.retention_purge","retention.completed","retention.failed"])
     ).order_by(AuditEvent.created_at.desc()).limit(1))
     backup_configured=bool(settings.bot_token and settings.ids(settings.superadmin_ids)
-        and os.getenv("EVIDENCE_ENCRYPTION_KEY") and shutil.which("pg_dump"))
+        and os.getenv("EVIDENCE_ENCRYPTION_KEY") and shutil.which("pg_dump") and shutil.which("pg_restore"))
     backup_history=[{
         "status":"completed" if row.action=="backup.completed" else "failed",
         "created_at":row.created_at,
