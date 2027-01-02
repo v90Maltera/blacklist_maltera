@@ -1649,8 +1649,11 @@ async def network_operations(actor:Actor=Depends(current_actor),db:AsyncSession=
     ).order_by(AuditEvent.created_at.desc()).limit(10))).all()
     last_backup=next((row for row in backup_rows if row.action=="backup.completed"),None)
     last_backup_attempt=backup_rows[0] if backup_rows else None
-    last_retention=await db.scalar(select(AuditEvent).where(AuditEvent.action.like("retention.%")).order_by(AuditEvent.created_at.desc()).limit(1))
-    backup_configured=bool(settings.bot_token and settings.superadmin_ids and os.getenv("EVIDENCE_ENCRYPTION_KEY") and shutil.which("pg_dump"))
+    last_retention=await db.scalar(select(AuditEvent).where(
+        AuditEvent.action.in_(["privacy.retention_purge","retention.completed","retention.failed"])
+    ).order_by(AuditEvent.created_at.desc()).limit(1))
+    backup_configured=bool(settings.bot_token and settings.ids(settings.superadmin_ids)
+        and os.getenv("EVIDENCE_ENCRYPTION_KEY") and shutil.which("pg_dump"))
     backup_history=[{
         "status":"completed" if row.action=="backup.completed" else "failed",
         "created_at":row.created_at,
