@@ -897,7 +897,7 @@ async def details(reference:str,actor:Actor=Depends(current_actor),db:AsyncSessi
     delivery_total=await db.scalar(select(func.count()).select_from(AlertDelivery).where(AlertDelivery.incident_id==x.id)) or 0
     assignments=(await db.scalars(select(IncidentAssignment).where(
         IncidentAssignment.incident_id==x.id).order_by(IncidentAssignment.created_at.desc()))).all()
-    return {"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category,"status":x.status.value,
+    return {"reference":x.public_ref,"telegram_id":x.telegram_user_id,"target_username":x.target_username,"category":x.category,"status":x.status.value,
         "description":x.description,"public_summary":x.public_summary,
         "evidence":[{"id":str(e.id),"media_type":e.media_type,"sha256":e.sha256,"created_at":e.created_at} for e in ev],
         "review_history":[{"moderator_telegram_id":d.moderator_telegram_id,"previous_status":d.previous_status.value,
