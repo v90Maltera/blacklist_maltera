@@ -674,9 +674,10 @@ async def submit(payload: Submission, actor: Actor=Depends(current_actor), db: A
     target_id = payload.telegram_id
     if payload.target_username:
         alias = await db.scalar(select(AccountAlias).where(AccountAlias.username == payload.target_username.lower()).order_by(AccountAlias.last_seen_at.desc()).limit(1))
-        if not alias:
-            raise HTTPException(404,"Username has not yet been observed by a connected community. The report can be submitted by Telegram ID.")
-        target_id = alias.telegram_user_id
+        # Telegram does not expose a public username-to-user-ID resolver for arbitrary
+        # personal accounts. Accept the report immediately and keep it pending with
+        # an unresolved sentinel; moderators must resolve the identity before approval.
+        target_id = alias.telegram_user_id if alias else 0
     # Any authenticated user may submit an incident. Community administration
     # controls community membership and alert preferences, not report intake.
     community=None
@@ -772,7 +773,7 @@ async def list_incidents(status: IncidentStatus|None=None,limit:int=Query(50,ge=
         ).order_by(AuditEvent.created_at.desc()))).all()
         for event in appeal_events:
             appeal_reason_map.setdefault(event.object_id,(event.details or {}).get("appeal_reason"))
-    return [{"reference":x.public_ref,"telegram_id":x.telegram_user_id,"category":x.category,
+    return [{"reference":x.public_ref,"telegram_id":x.telegram_user_id,"target_username":x.target_username,"category":x.category,
         "status":x.status.value,"description":x.description,"created_at":x.created_at,
         "assigned_to_telegram_id":assignment_map.get(str(x.id)),
         "appeal_reason":appeal_reason_map.get(str(x.id)) if x.status==IncidentStatus.disputed else None} for x in rows]
@@ -924,6 +925,8 @@ async def review(reference:str,payload:Review,actor:Actor=Depends(current_actor)
     if active_assignment and active_assignment.assigned_to_telegram_id!=actor.telegram_id and actor.role not in {"network_admin","senior_moderator","super_admin"}:
         raise HTTPException(403,"This case is assigned to another moderator")
     if new==IncidentStatus.approved:
+        if x.telegram_user_id <= 0:
+            raise HTTPException(409,"Resolve the reported username to a numeric Telegram ID before approval")
         n=await db.scalar(select(func.count()).select_from(EvidenceMetadata).where(EvidenceMetadata.incident_id==x.id)) or 0
         category_config=await db.get(CategoryDefinition,x.category)
         if category_config and category_config.requires_evidence and n<1:
